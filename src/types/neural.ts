@@ -1,0 +1,394 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Zeal Neural — Core Type Definitions
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Enum-style string unions ──────────────────────────────────────────────────
+
+export type ActivationFunction =
+  | 'relu'
+  | 'leaky_relu'
+  | 'elu'
+  | 'gelu'
+  | 'selu'
+  | 'sigmoid'
+  | 'tanh'
+  | 'softmax'
+  | 'softplus'
+  | 'mish'
+  | 'none';
+
+export type WeightInitialization =
+  | 'kaiming_uniform'
+  | 'kaiming_normal'
+  | 'xavier_uniform'
+  | 'xavier_normal'
+  | 'orthogonal'
+  | 'normal'
+  | 'uniform'
+  | 'zeros'
+  | 'ones'
+  | 'default';
+
+export type WeightBalancing =
+  | 'none'
+  | 'l1'
+  | 'l2'
+  | 'elastic_net'
+  | 'batch_norm'
+  | 'layer_norm'
+  | 'group_norm';
+
+export type LayerType =
+  | 'linear'       // nn.Linear — fully connected
+  | 'conv1d'       // nn.Conv1d
+  | 'conv2d'       // nn.Conv2d
+  | 'lstm'         // nn.LSTM
+  | 'gru'          // nn.GRU
+  | 'transformer'  // nn.TransformerEncoderLayer
+  | 'embedding'    // nn.Embedding
+  | 'attention';   // nn.MultiheadAttention
+
+export type LineStyle = 'solid' | 'dashed' | 'dotted' | 'animated';
+
+export type CanvasTheme = 'dark' | 'midnight' | 'deep_space' | 'light' | 'forest' | 'ocean';
+
+// ── Neural Layer ──────────────────────────────────────────────────────────────
+
+export interface NeuralLayer {
+  /** Unique identifier (nanoid) */
+  id: string;
+
+  /** Grid column position (0-indexed) */
+  gridX: number;
+
+  /** Grid row position (0-indexed) */
+  gridY: number;
+
+  /** Whether the layer is active / visible in the architecture */
+  isActive: boolean;
+
+  /** Layer type — determines which PyTorch module is used */
+  layerType: LayerType;
+
+  /** Number of output neurons / features */
+  neurons: number;
+
+  /** Override for input features (auto-calculated when null) */
+  inputFeatures: number | null;
+
+  /** Activation function applied after this layer */
+  activationFunction: ActivationFunction;
+
+  /** Dropout probability (0 = disabled) */
+  dropout: number;
+
+  /** Weight initialization strategy */
+  weightInitialization: WeightInitialization;
+
+  /** Regularization / normalization strategy */
+  weightBalancing: WeightBalancing;
+
+  /** User-defined label, e.g. "Encoder Layer 1" */
+  label: string;
+
+  /** Accent color override (hex string) — falls back to pipeline color */
+  colorOverride: string | null;
+
+  /** Whether this layer is selected for multi-selection */
+  isSelected: boolean;
+
+  // Conv-specific
+  kernelSize?: number;
+  stride?: number;
+  padding?: number;
+
+  // LSTM / GRU specific
+  hiddenSize?: number;
+  numLayers?: number;
+  bidirectional?: boolean;
+
+  // Attention specific
+  numHeads?: number;
+  dModel?: number;
+}
+
+// ── Architecture Pipeline ─────────────────────────────────────────────────────
+
+export interface GlobalParams {
+  /** Mini-batch size */
+  batchSize: number;
+
+  /** Training epochs */
+  epochs: number;
+
+  /** Learning rate */
+  learningRate: number;
+
+  /** Loss function */
+  lossFunction: 'cross_entropy' | 'mse' | 'bce' | 'nll' | 'huber' | 'custom';
+
+  /** Optimizer */
+  optimizer: 'adam' | 'sgd' | 'adamw' | 'rmsprop' | 'adagrad';
+
+  /** Evaluation metric labels */
+  metrics: string[];
+}
+
+export interface ArchitecturePipeline {
+  /** Unique identifier */
+  id: string;
+
+  /** Human-readable name */
+  name: string;
+
+  /** Ordered list of layer IDs (index = execution order) */
+  layerIds: string[];
+
+  /** Training / execution parameters */
+  globalParams: GlobalParams;
+
+  /** Accent color for this pipeline's connections and bounding box */
+  boundingBoxColor: string;
+
+  /** Whether the global-params panel is open */
+  isGlobalPanelOpen: boolean;
+}
+
+// ── Canvas Settings ───────────────────────────────────────────────────────────
+
+export interface CanvasSettings {
+  /** CSS transform scale */
+  zoom: number;
+
+  /** Pan offset X (px in world space) */
+  panX: number;
+
+  /** Pan offset Y (px in world space) */
+  panY: number;
+
+  /** Active color theme */
+  theme: CanvasTheme;
+
+  /** Background color override (null = use theme default) */
+  backgroundColorOverride: string | null;
+
+  /** Hex color for connection lines */
+  lineColor: string;
+
+  /** Connection line style */
+  lineStyle: LineStyle;
+
+  /** Whether to show the grid overlay */
+  showGrid: boolean;
+
+  /** Whether to show neuron count labels on active cells */
+  showLabels: boolean;
+
+  /** Whether to show mini-map */
+  showMiniMap: boolean;
+
+  /** Snap-to-grid on drag */
+  snapToGrid: boolean;
+}
+
+// ── Saved Layout (Convex document) ───────────────────────────────────────────
+
+export interface SavedLayout {
+  /** Convex document _id */
+  _id?: string;
+
+  /** Short shareable slug */
+  slug: string;
+
+  /** Human-readable title */
+  title: string;
+
+  /** Serialised layers map */
+  layers: Record<string, NeuralLayer>;
+
+  /** Serialised pipelines map */
+  pipelines: Record<string, ArchitecturePipeline>;
+
+  /** Canvas view state */
+  canvasSettings: CanvasSettings;
+
+  /** ISO timestamp */
+  createdAt: string;
+
+  /** ISO timestamp */
+  updatedAt: string;
+}
+
+// ── UI / Interaction State ────────────────────────────────────────────────────
+
+export interface ModalState {
+  isOpen: boolean;
+  layerId: string | null;
+  /** Screen-space position of the clicked cell (for popover placement) */
+  anchorX: number;
+  anchorY: number;
+}
+
+export interface SelectionBox {
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  isActive: boolean;
+}
+
+// ── Derived / Utility Types ───────────────────────────────────────────────────
+
+/** A flattened connection edge used by the SVG renderer */
+export interface Connection {
+  id: string;
+  fromLayerId: string;
+  toLayerId: string;
+  pipelineId: string;
+  color: string;
+  style: LineStyle;
+}
+
+/** Computed bounding rect of a pipeline in world-space px */
+export interface PipelineBounds {
+  pipelineId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+// ── Constant look-up tables for UI dropdowns ──────────────────────────────────
+
+export const ACTIVATION_OPTIONS: { value: ActivationFunction; label: string }[] = [
+  { value: 'relu',       label: 'ReLU' },
+  { value: 'leaky_relu', label: 'Leaky ReLU' },
+  { value: 'elu',        label: 'ELU' },
+  { value: 'gelu',       label: 'GELU' },
+  { value: 'selu',       label: 'SELU' },
+  { value: 'sigmoid',    label: 'Sigmoid' },
+  { value: 'tanh',       label: 'Tanh' },
+  { value: 'softmax',    label: 'Softmax' },
+  { value: 'softplus',   label: 'Softplus' },
+  { value: 'mish',       label: 'Mish' },
+  { value: 'none',       label: 'None (Linear)' },
+];
+
+export const WEIGHT_INIT_OPTIONS: { value: WeightInitialization; label: string }[] = [
+  { value: 'kaiming_uniform', label: 'Kaiming Uniform (He)' },
+  { value: 'kaiming_normal',  label: 'Kaiming Normal (He)' },
+  { value: 'xavier_uniform',  label: 'Xavier Uniform (Glorot)' },
+  { value: 'xavier_normal',   label: 'Xavier Normal (Glorot)' },
+  { value: 'orthogonal',      label: 'Orthogonal' },
+  { value: 'normal',          label: 'Normal (μ=0, σ=0.01)' },
+  { value: 'uniform',         label: 'Uniform' },
+  { value: 'zeros',           label: 'Zeros' },
+  { value: 'ones',            label: 'Ones' },
+  { value: 'default',         label: 'PyTorch Default' },
+];
+
+export const WEIGHT_BALANCING_OPTIONS: { value: WeightBalancing; label: string }[] = [
+  { value: 'none',        label: 'None' },
+  { value: 'l1',          label: 'L1 Regularization' },
+  { value: 'l2',          label: 'L2 Regularization (Weight Decay)' },
+  { value: 'elastic_net', label: 'Elastic Net (L1 + L2)' },
+  { value: 'batch_norm',  label: 'Batch Normalization' },
+  { value: 'layer_norm',  label: 'Layer Normalization' },
+  { value: 'group_norm',  label: 'Group Normalization' },
+];
+
+export const LAYER_TYPE_OPTIONS: { value: LayerType; label: string; description: string }[] = [
+  { value: 'linear',      label: 'Linear',      description: 'nn.Linear — fully connected' },
+  { value: 'conv1d',      label: 'Conv1D',       description: 'nn.Conv1d — 1D convolution' },
+  { value: 'conv2d',      label: 'Conv2D',       description: 'nn.Conv2d — 2D convolution' },
+  { value: 'lstm',        label: 'LSTM',         description: 'nn.LSTM — long short-term memory' },
+  { value: 'gru',         label: 'GRU',          description: 'nn.GRU — gated recurrent unit' },
+  { value: 'transformer', label: 'Transformer',  description: 'nn.TransformerEncoderLayer' },
+  { value: 'embedding',   label: 'Embedding',    description: 'nn.Embedding — lookup table' },
+  { value: 'attention',   label: 'Attention',    description: 'nn.MultiheadAttention' },
+];
+
+export const NEURON_PRESETS = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
+
+export const DROPOUT_PRESETS = [0, 0.05, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5];
+
+export const PIPELINE_COLORS = [
+  '#6c63ff', // violet
+  '#ff6584', // rose
+  '#43e97b', // green
+  '#f7971e', // amber
+  '#4fc3f7', // sky
+  '#ce93d8', // purple
+  '#ff8a65', // coral
+  '#26c6da', // teal
+];
+
+// ── Layout constants ──────────────────────────────────────────────────────────
+
+export const GRID_COLS         = 24;
+export const GRID_ROWS         = 16;
+export const CELL_WIDTH        = 140;
+export const CELL_BASE_HEIGHT  = 64;
+export const CELL_GAP          = 12;
+export const CELL_MAX_HEIGHT   = 280;
+
+/** Given a neuron count, compute the visual cell height in pixels */
+export function neuronCountToHeight(neurons: number): number {
+  // Non-linear (sqrt) scaling: 64px at 0 neurons → 280px at 4096
+  const t = Math.sqrt(neurons / 4096);
+  return Math.round(CELL_BASE_HEIGHT + t * (CELL_MAX_HEIGHT - CELL_BASE_HEIGHT));
+}
+
+/** Default layer factory */
+export function makeDefaultLayer(gridX: number, gridY: number, id: string): NeuralLayer {
+  return {
+    id,
+    gridX,
+    gridY,
+    isActive: false,
+    layerType: 'linear',
+    neurons: 128,
+    inputFeatures: null,
+    activationFunction: 'relu',
+    dropout: 0,
+    weightInitialization: 'kaiming_uniform',
+    weightBalancing: 'none',
+    label: '',
+    colorOverride: null,
+    isSelected: false,
+  };
+}
+
+/** Default pipeline factory */
+export function makeDefaultPipeline(id: string, colorIndex = 0): ArchitecturePipeline {
+  return {
+    id,
+    name: `Architecture ${colorIndex + 1}`,
+    layerIds: [],
+    globalParams: {
+      batchSize: 32,
+      epochs: 100,
+      learningRate: 0.001,
+      lossFunction: 'cross_entropy',
+      optimizer: 'adam',
+      metrics: ['accuracy', 'loss'],
+    },
+    boundingBoxColor: PIPELINE_COLORS[colorIndex % PIPELINE_COLORS.length],
+    isGlobalPanelOpen: false,
+  };
+}
+
+/** Default canvas settings */
+export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  theme: 'dark',
+  backgroundColorOverride: null,
+  lineColor: '#6c63ff',
+  lineStyle: 'solid',
+  showGrid: true,
+  showLabels: true,
+  showMiniMap: false,
+  snapToGrid: false,
+};
