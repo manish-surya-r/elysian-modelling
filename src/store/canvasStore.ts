@@ -493,13 +493,70 @@ export const selectActivePipeline = (s: CanvasState & CanvasActions) =>
   s.activePipelineId ? s.pipelines[s.activePipelineId] : null;
 
 export const selectThemeColors = (theme: CanvasTheme) => {
-  const map: Record<CanvasTheme, { bg: string; grid: string; cell: string; cellActive: string }> = {
-    dark:       { bg: '#0a0a0f', grid: '#1a1a28',  cell: '#12121a', cellActive: '#1e1e30' },
-    midnight:   { bg: '#050510', grid: '#10102a',  cell: '#0a0a1e', cellActive: '#141430' },
-    deep_space: { bg: '#030308', grid: '#0d0d1a',  cell: '#08080f', cellActive: '#101020' },
-    light:      { bg: '#f0f0f8', grid: '#d0d0e0',  cell: '#e8e8f4', cellActive: '#ffffff' },
-    forest:     { bg: '#050f08', grid: '#0d1f10',  cell: '#081408', cellActive: '#101e12' },
-    ocean:      { bg: '#030a12', grid: '#0a1830',  cell: '#060e1a', cellActive: '#0e1e32' },
+  // Each theme: dark canvas background, WHITE layer blocks, clearly visible grid
+  const map: Record<CanvasTheme, {
+    bg: string;          // canvas background
+    grid: string;        // grid line color
+    gridBorder: string;  // cell-outline color (more visible than grid dots)
+    cell: string;        // inactive slot fill
+    cellActive: string;  // active layer block fill
+    cellText: string;    // primary text on active block
+    cellSubtext: string; // secondary text on active block
+  }> = {
+    dark: {
+      bg:          '#0f0f13',
+      grid:        '#2a2a40',
+      gridBorder:  '#3a3a55',
+      cell:        '#1a1a26',
+      cellActive:  '#ffffff',
+      cellText:    '#111118',
+      cellSubtext: '#44444f',
+    },
+    midnight: {
+      bg:          '#08081a',
+      grid:        '#1a1a38',
+      gridBorder:  '#2a2a50',
+      cell:        '#12122a',
+      cellActive:  '#f5f5ff',
+      cellText:    '#0d0d20',
+      cellSubtext: '#3a3a55',
+    },
+    deep_space: {
+      bg:          '#050508',
+      grid:        '#151525',
+      gridBorder:  '#222235',
+      cell:        '#0d0d18',
+      cellActive:  '#f0f0f8',
+      cellText:    '#0a0a14',
+      cellSubtext: '#333345',
+    },
+    light: {
+      bg:          '#e8e8f0',
+      grid:        '#b0b0cc',
+      gridBorder:  '#9090b8',
+      cell:        '#d8d8e8',
+      cellActive:  '#ffffff',
+      cellText:    '#1a1a2e',
+      cellSubtext: '#6060a0',
+    },
+    forest: {
+      bg:          '#080f0a',
+      grid:        '#162218',
+      gridBorder:  '#253828',
+      cell:        '#101a12',
+      cellActive:  '#f0fff2',
+      cellText:    '#0d1a0f',
+      cellSubtext: '#2a4a2e',
+    },
+    ocean: {
+      bg:          '#060c14',
+      grid:        '#0e1e30',
+      gridBorder:  '#162840',
+      cell:        '#0a1420',
+      cellActive:  '#f0f8ff',
+      cellText:    '#0a1424',
+      cellSubtext: '#1e3850',
+    },
   };
   return map[theme] ?? map.dark;
 };

@@ -5,11 +5,11 @@
 import React, { useState } from 'react';
 import {
   Layers, Download, Trash2, ChevronRight, ChevronDown,
-  GripVertical, Eye, EyeOff, Settings, Zap, BarChart3, Copy
+  GripVertical, Eye, EyeOff, Zap, BarChart3, Copy
 } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
-import { NeuralLayer, PIPELINE_COLORS } from '@/types/neural';
-import { generatePyTorchCode } from '@/utils/codeGenerator';
+import { NeuralLayer } from '@/types/neural';
+import { ExportDialog } from './ExportDialog';
 
 // ── Layer row in pipeline list ────────────────────────────────────────────────
 
@@ -221,32 +221,8 @@ export function Sidebar() {
   const pipelines     = useCanvasStore((s) => s.pipelines);
   const allLayers     = useCanvasStore((s) => s.layers);
   const resetCanvas   = useCanvasStore((s) => s.resetCanvas);
-  const activePipelineId = useCanvasStore((s) => s.activePipelineId);
-  const [exporting, setExporting] = useState(false);
-
-  const handleExport = () => {
-    setExporting(true);
-    try {
-      // Build ordered list of active pipelines + layers
-      const activePipelines = Object.values(pipelines).filter(
-        (p) => p.layerIds.some((id) => allLayers[id]?.isActive),
-      );
-      if (activePipelines.length === 0) {
-        alert('Add at least one active layer before exporting.');
-        return;
-      }
-      const code = generatePyTorchCode(activePipelines, allLayers);
-      const blob = new Blob([code], { type: 'text/x-python' });
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement('a');
-      a.href     = url;
-      a.download = 'architecture.py';
-      a.click();
-      URL.revokeObjectURL(url);
-    } finally {
-      setTimeout(() => setExporting(false), 800);
-    }
-  };
+  const [showExport, setShowExport] = useState(false);
+  const hasActiveLayers = Object.values(allLayers).some((l) => l.isActive);
 
   return (
     <div
@@ -288,23 +264,22 @@ export function Sidebar() {
 
       {/* ── Footer ─────────────────────────────────────────────────────────── */}
       <div className="px-3 pb-3 space-y-2" style={{ borderTop: '1px solid #1a1a28', paddingTop: 12 }}>
-        {/* Export PyTorch */}
+        {/* Export button → opens ExportDialog */}
         <button
-          onClick={handleExport}
-          disabled={exporting}
+          onClick={() => setShowExport(true)}
+          disabled={!hasActiveLayers}
           className="w-full py-2 rounded-lg text-xs font-mono font-semibold flex items-center justify-center gap-2 transition-all"
           style={{
-            background: exporting ? '#6c63ff44' : 'linear-gradient(135deg, #6c63ff, #8b63ff)',
+            background: hasActiveLayers ? 'linear-gradient(135deg, #6c63ff, #8b63ff)' : '#6c63ff44',
             color:      '#ffffff',
-            boxShadow:  '0 4px 12px #6c63ff44',
-            opacity:    exporting ? 0.8 : 1,
+            boxShadow:  hasActiveLayers ? '0 4px 12px #6c63ff44' : 'none',
+            opacity:    hasActiveLayers ? 1 : 0.5,
+            cursor:     hasActiveLayers ? 'pointer' : 'not-allowed',
           }}
+          title={hasActiveLayers ? 'Export architecture as Python file' : 'Add active layers first'}
         >
-          {exporting ? (
-            <><Zap size={12} className="animate-pulse" /> Generating…</>
-          ) : (
-            <><Download size={12} /> Export PyTorch</>
-          )}
+          <Download size={12} />
+          Export PyTorch
         </button>
 
         {/* Reset */}
@@ -322,6 +297,10 @@ export function Sidebar() {
           <Trash2 size={10} /> Reset Canvas
         </button>
       </div>
+
+      {showExport && (
+        <ExportDialog onClose={() => setShowExport(false)} />
+      )}
     </div>
   );
 }

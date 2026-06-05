@@ -22,75 +22,170 @@ import { ConnectionLayer }       from './ConnectionLayer';
 import { PipelineBoundsOverlay } from './PipelineBoundsOverlay';
 import { GlobalParamsPanel }     from './GlobalParamsPanel';
 
-// ── Grid background SVG pattern ───────────────────────────────────────────────
+// ── Grid background — highly visible lines + cell outlines ────────────────────
 
-function GridPattern({ gridColor }: { gridColor: string }) {
+function GridPattern({
+  gridColor,
+  gridBorder,
+  opacity,
+}: {
+  gridColor: string;
+  gridBorder: string;
+  opacity: number;
+}) {
   const cellStep = CELL_WIDTH  + CELL_GAP;
   const rowStep  = CELL_BASE_HEIGHT + CELL_GAP;
-  const totalW   = GRID_COLS * cellStep;
-  const totalH   = GRID_ROWS * rowStep + CELL_MAX_HEIGHT;
+  const totalW   = GRID_COLS * cellStep + CELL_WIDTH;
+  const totalH   = GRID_ROWS * rowStep  + CELL_MAX_HEIGHT;
 
   return (
     <svg
       className="absolute inset-0 pointer-events-none"
       width={totalW}
       height={totalH}
-      style={{ opacity: 0.35 }}
+      style={{ opacity }}
     >
       <defs>
-        <pattern id="cell-grid" x="0" y="0" width={cellStep} height={rowStep} patternUnits="userSpaceOnUse">
-          <rect x="0" y="0" width={CELL_WIDTH} height={CELL_BASE_HEIGHT}
-            fill="none" stroke={gridColor} strokeWidth="0.5" rx="6" />
+        {/* Cell boundary outlines */}
+        <pattern
+          id="cell-grid"
+          x="0" y="0"
+          width={cellStep}
+          height={rowStep}
+          patternUnits="userSpaceOnUse"
+        >
+          <rect
+            x="1" y="1"
+            width={CELL_WIDTH - 2}
+            height={CELL_BASE_HEIGHT - 2}
+            fill="none"
+            stroke={gridBorder}
+            strokeWidth="1"
+            rx="6"
+          />
         </pattern>
-        <pattern id="dot-grid" x="0" y="0" width={cellStep} height={rowStep} patternUnits="userSpaceOnUse">
-          <circle cx="1" cy="1" r="1" fill={gridColor} />
+        {/* Column & row divider lines */}
+        <pattern
+          id="line-grid"
+          x="0" y="0"
+          width={cellStep}
+          height={rowStep}
+          patternUnits="userSpaceOnUse"
+        >
+          {/* Vertical divider between cells */}
+          <line
+            x1={CELL_WIDTH + CELL_GAP / 2} y1="0"
+            x2={CELL_WIDTH + CELL_GAP / 2} y2={rowStep}
+            stroke={gridColor}
+            strokeWidth="0.5"
+            strokeDasharray="2 4"
+          />
+          {/* Horizontal divider between rows */}
+          <line
+            x1="0" y1={CELL_BASE_HEIGHT + CELL_GAP / 2}
+            x2={cellStep} y2={CELL_BASE_HEIGHT + CELL_GAP / 2}
+            stroke={gridColor}
+            strokeWidth="0.5"
+            strokeDasharray="2 4"
+          />
+          {/* Corner dot */}
+          <circle cx={CELL_WIDTH + CELL_GAP / 2} cy={CELL_BASE_HEIGHT + CELL_GAP / 2} r="1.5" fill={gridBorder} />
         </pattern>
       </defs>
+      <rect width="100%" height="100%" fill="url(#line-grid)" />
       <rect width="100%" height="100%" fill="url(#cell-grid)" />
-      <rect width="100%" height="100%" fill="url(#dot-grid)" />
     </svg>
   );
 }
 
-// ── Inactive slot placeholder ─────────────────────────────────────────────────
+// ── Inactive slot ─────────────────────────────────────────────────────────────
 
 function InactiveSlot({
-  col, row, cellColor, borderColor, onActivate,
+  col,
+  row,
+  cellColor,
+  borderColor,
+  textColor,
+  onActivate,
+  onOpenModal,
 }: {
-  col: number; row: number; cellColor: string; borderColor: string;
+  col: number;
+  row: number;
+  cellColor: string;
+  borderColor: string;
+  textColor: string;
   onActivate: (col: number, row: number) => void;
+  onOpenModal: (col: number, row: number) => void;
 }) {
+  const [hovered, setHovered] = useState(false);
   const cellStep = CELL_WIDTH  + CELL_GAP;
   const rowStep  = CELL_BASE_HEIGHT + CELL_GAP;
+
   return (
     <div
       data-inactive-slot
-      className="absolute rounded-lg transition-all duration-150 group cursor-pointer"
+      className="absolute rounded-lg transition-all duration-150 group"
       style={{
-        left:      col * cellStep,
-        top:       row * rowStep,
-        width:     CELL_WIDTH,
-        height:    CELL_BASE_HEIGHT,
+        left:       col * cellStep,
+        top:        row * rowStep,
+        width:      CELL_WIDTH,
+        height:     CELL_BASE_HEIGHT,
         background: cellColor,
-        border:    `1px solid ${borderColor}`,
-        opacity:   0.4,
+        border:     `1px solid ${hovered ? borderColor : borderColor + '60'}`,
+        opacity:    hovered ? 0.85 : 0.5,
+        cursor:     'default',
       }}
-      onClick={(e) => { e.stopPropagation(); onActivate(col, row); }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
-      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-        <span className="text-xs font-mono select-none" style={{ color: '#6c63ff88', letterSpacing: '0.1em' }}>
-          + layer
+      {hovered && (
+        <div className="absolute inset-0 flex items-center justify-center gap-2">
+          {/* One-click activate */}
+          <button
+            onClick={(e) => { e.stopPropagation(); onActivate(col, row); }}
+            className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-mono font-semibold transition-all"
+            style={{
+              background: '#6c63ff',
+              color:      '#fff',
+              border:     '1px solid #8b83ff',
+            }}
+            title="Activate layer"
+          >
+            ＋ Add
+          </button>
+          {/* Config modal */}
+          <button
+            onClick={(e) => { e.stopPropagation(); onOpenModal(col, row); }}
+            className="flex items-center px-2 py-1 rounded text-[10px] font-mono transition-all"
+            style={{
+              background: 'transparent',
+              color:      textColor,
+              border:     `1px solid ${borderColor}`,
+            }}
+            title="Configure and activate"
+          >
+            ⚙
+          </button>
+        </div>
+      )}
+      {/* Coord label when not hovered */}
+      {!hovered && (
+        <span
+          className="absolute bottom-1 right-1.5 text-[8px] font-mono opacity-30"
+          style={{ color: textColor }}
+        >
+          {col},{row}
         </span>
-      </div>
+      )}
     </div>
   );
 }
 
-// ── Rubber-band selection SVG overlay ────────────────────────────────────────
+// ── Rubber-band selection overlay ─────────────────────────────────────────────
 
-function SelectionRectOverlay({
-  x, y, width, height,
-}: { x: number; y: number; width: number; height: number }) {
+function SelectionRectOverlay({ x, y, width, height }: {
+  x: number; y: number; width: number; height: number;
+}) {
   if (width < 4 && height < 4) return null;
   return (
     <svg className="absolute inset-0 pointer-events-none" style={{ overflow: 'visible', zIndex: 20 }}>
@@ -115,22 +210,27 @@ export function Canvas() {
   const connections     = useCanvasStore((s) => s.getConnections());
   const canvasSettings  = useCanvasStore((s) => s.canvasSettings);
   const modal           = useCanvasStore((s) => s.modal);
-  const activePipelineId = useCanvasStore((s) => s.activePipelineId);
   const pipelines       = useCanvasStore((s) => s.pipelines);
+  const activePipelineId = useCanvasStore((s) => s.activePipelineId);
   const activateLayer   = useCanvasStore((s) => s.activateLayer);
   const openModal       = useCanvasStore((s) => s.openModal);
   const closeModal      = useCanvasStore((s) => s.closeModal);
   const deselectAll     = useCanvasStore((s) => s.deselectAll);
+  const setActivePipeline = useCanvasStore((s) => s.setActivePipeline);
 
-  const { zoom, panX, panY, theme, backgroundColorOverride, showGrid } = canvasSettings;
+  const {
+    zoom, panX, panY,
+    theme, backgroundColorOverride, layerColorOverride,
+    showGrid, gridOpacity,
+  } = canvasSettings;
 
   const themeColors = useMemo(() => selectThemeColors(theme), [theme]);
   const bgColor     = backgroundColorOverride ?? themeColors.bg;
+  // cellActive is the block fill; override if user set layerColorOverride
+  const blockColor  = layerColorOverride ?? themeColors.cellActive;
 
-  // ── Global params panel state ─────────────────────────────────────────────
   const [globalPanelId, setGlobalPanelId] = useState<string | null>(null);
 
-  // ── Canvas interaction (pan / zoom / click) ───────────────────────────────
   const {
     handleMouseDown,
     handleMouseMove,
@@ -139,7 +239,6 @@ export function Canvas() {
     handleContextMenu,
   } = useCanvasInteraction({ containerRef });
 
-  // ── Rubber-band selection ─────────────────────────────────────────────────
   const {
     selectionRect,
     onSelectionStart,
@@ -147,11 +246,8 @@ export function Canvas() {
     onSelectionEnd,
   } = useSelectionBox(containerRef, zoom, panX, panY);
 
-  // ── Composed mouse handlers ───────────────────────────────────────────────
-
   const onMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      // Try selection box first; if not triggered, hand to pan/zoom
       const didStart = onSelectionStart(e);
       if (!didStart) handleMouseDown(e);
     },
@@ -174,8 +270,17 @@ export function Canvas() {
     [onSelectionEnd, handleMouseUp],
   );
 
-  // ── Layer activation from inactive slot ──────────────────────────────────
+  // One-click activate (no modal)
   const handleActivateSlot = useCallback(
+    (col: number, row: number) => {
+      activateLayer(col, row);
+      // Don't open modal — layer is activated with defaults immediately
+    },
+    [activateLayer],
+  );
+
+  // Activate + open config modal
+  const handleOpenModalForSlot = useCallback(
     (col: number, row: number) => {
       const layerId = activateLayer(col, row);
       const container = containerRef.current;
@@ -192,7 +297,6 @@ export function Canvas() {
     [activateLayer, openModal, zoom, panX, panY],
   );
 
-  // ── Occupied cell lookup ──────────────────────────────────────────────────
   const occupiedCells = useMemo(() => {
     const map = new Map<string, NeuralLayer>();
     for (const layer of Object.values(layers)) {
@@ -203,12 +307,11 @@ export function Canvas() {
 
   const cellStep = CELL_WIDTH  + CELL_GAP;
   const rowStep  = CELL_BASE_HEIGHT + CELL_GAP;
-  const worldW   = GRID_COLS * cellStep;
-  const worldH   = GRID_ROWS * rowStep + CELL_MAX_HEIGHT;
+  const worldW   = GRID_COLS * cellStep + CELL_WIDTH;
+  const worldH   = GRID_ROWS * rowStep  + CELL_MAX_HEIGHT;
 
   return (
     <>
-      {/* ── Viewport ─────────────────────────────────────────────────────── */}
       <div
         ref={containerRef}
         className="relative w-full h-full overflow-hidden select-none"
@@ -220,7 +323,7 @@ export function Canvas() {
         onContextMenu={handleContextMenu}
         onClick={() => { deselectAll(); }}
       >
-        {/* ── Transformable world ────────────────────────────────────────── */}
+        {/* Transformable world */}
         <div
           className="absolute"
           style={{
@@ -231,10 +334,16 @@ export function Canvas() {
             willChange:      'transform',
           }}
         >
-          {/* Grid background */}
-          {showGrid && <GridPattern gridColor={themeColors.grid} />}
+          {/* Visible grid */}
+          {showGrid && (
+            <GridPattern
+              gridColor={themeColors.grid}
+              gridBorder={themeColors.gridBorder}
+              opacity={gridOpacity}
+            />
+          )}
 
-          {/* Pipeline bounding boxes (below cells) */}
+          {/* Pipeline bounding boxes */}
           <PipelineBoundsOverlay worldW={worldW} worldH={worldH} />
 
           {/* Connection lines */}
@@ -245,7 +354,7 @@ export function Canvas() {
             worldH={worldH}
           />
 
-          {/* Inactive placeholder cells */}
+          {/* Inactive slots */}
           {Array.from({ length: GRID_ROWS }, (_, row) =>
             Array.from({ length: GRID_COLS }, (_, col) => {
               if (occupiedCells.has(`${col},${row}`)) return null;
@@ -254,8 +363,10 @@ export function Canvas() {
                   key={`${col},${row}`}
                   col={col} row={row}
                   cellColor={themeColors.cell}
-                  borderColor={themeColors.grid}
+                  borderColor={themeColors.gridBorder}
+                  textColor={themeColors.cellText}
                   onActivate={handleActivateSlot}
+                  onOpenModal={handleOpenModalForSlot}
                 />
               );
             }),
@@ -267,13 +378,14 @@ export function Canvas() {
               key={layer.id}
               layer={layer}
               themeColors={themeColors}
+              blockColor={blockColor}
               zoom={zoom}
               isModalOpen={modal.isOpen && modal.layerId === layer.id}
               onOpenModal={(ax, ay) => openModal(layer.id, ax, ay)}
             />
           ))}
 
-          {/* Rubber-band selection overlay (in world space) */}
+          {/* Rubber-band selection */}
           {selectionRect && (
             <SelectionRectOverlay
               x={selectionRect.x}
@@ -284,27 +396,35 @@ export function Canvas() {
           )}
         </div>
 
-        {/* ── Zoom badge ────────────────────────────────────────────────── */}
+        {/* Zoom badge */}
         <div
           className="absolute bottom-4 right-4 font-mono text-xs px-2 py-1 rounded pointer-events-none"
-          style={{ background: themeColors.cell, border: `1px solid ${themeColors.grid}`, color: '#8888aa' }}
+          style={{
+            background: themeColors.cell + 'cc',
+            border:     `1px solid ${themeColors.gridBorder}`,
+            color:      themeColors.cellText + '99',
+          }}
         >
           {Math.round(zoom * 100)}%
         </div>
 
-        {/* ── Pipeline quick switcher (bottom-left) ─────────────────────── */}
+        {/* Pipeline tabs bottom-left */}
         <div className="absolute bottom-4 left-4 flex items-center gap-1.5 pointer-events-auto">
           {Object.values(pipelines).map((p) => (
             <button
               key={p.id}
-              onClick={(e) => { e.stopPropagation(); setGlobalPanelId(globalPanelId === p.id ? null : p.id); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActivePipeline(p.id);
+                setGlobalPanelId(globalPanelId === p.id ? null : p.id);
+              }}
               className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-mono transition-all"
               style={{
                 background: p.id === activePipelineId ? `${p.boundingBoxColor}22` : `${themeColors.cell}cc`,
-                border:     `1px solid ${p.id === activePipelineId ? p.boundingBoxColor : themeColors.grid}`,
-                color:      p.id === activePipelineId ? p.boundingBoxColor : '#8888aa',
+                border:     `1px solid ${p.id === activePipelineId ? p.boundingBoxColor : themeColors.gridBorder}`,
+                color:      p.id === activePipelineId ? p.boundingBoxColor : themeColors.cellSubtext ?? '#888',
               }}
-              title="Configure global training params"
+              title="Click to open training & analysis params"
             >
               <span className="w-2 h-2 rounded-full inline-block" style={{ background: p.boundingBoxColor }} />
               {p.name}
@@ -313,7 +433,7 @@ export function Canvas() {
         </div>
       </div>
 
-      {/* ── Layer modal ────────────────────────────────────────────────────── */}
+      {/* Layer modal */}
       {modal.isOpen && modal.layerId && (
         <LayerModal
           layerId={modal.layerId}
@@ -323,7 +443,7 @@ export function Canvas() {
         />
       )}
 
-      {/* ── Global params panel ────────────────────────────────────────────── */}
+      {/* Architecture / global params panel */}
       {globalPanelId && (
         <GlobalParamsPanel
           pipelineId={globalPanelId}

@@ -11,6 +11,8 @@ import {
   WeightBalancing,
   LayerType,
   GlobalParams,
+  ExportOptions,
+  AnalysisConfig,
 } from '@/types/neural';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -491,6 +493,288 @@ export function generatePyTorchCode(
       `${ind(1)}batch_size = ${firstPipeline.globalParams.batchSize}`,
       `${ind(1)}first_layer_in = ${firstPipeline.layerIds.map((id) => allLayers[id]).find((l): l is NeuralLayer => !!l?.isActive)?.inputFeatures ?? firstPipeline.layerIds.map((id) => allLayers[id]).find((l): l is NeuralLayer => !!l?.isActive)?.neurons ?? 128}`,
       `${ind(1)}x = torch.randn(batch_size, first_layer_in)`,
+      `${ind(1)}out = model(x)`,
+      `${ind(1)}print(f"Input : {'{'}x.shape{'}'}")`,
+      `${ind(1)}print(f"Output: {'{'}out.shape{'}'}")`,
+    ].join(nl));
+  }
+
+  return sections.join(nl + nl) + nl;
+}
+
+// ── Comprehensive export (respects ExportOptions) ─────────────────────────────
+
+function modelSummaryComment(
+  pipeline: ArchitecturePipeline,
+  allLayers: Record<string, NeuralLayer>,
+  className: string,
+): string {
+  const active = pipeline.layerIds
+    .map((id) => allLayers[id])
+    .filter((l): l is NeuralLayer => !!l && l.isActive);
+
+  const totalParams = active.reduce((acc, l, i) => {
+    const inF  = i === 0 ? (l.inputFeatures ?? l.neurons) : active[i - 1]?.neurons ?? l.neurons;
+    return acc + inF * l.neurons + l.neurons;
+  }, 0);
+
+  const formatNum = (n: number) =>
+    n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M`
+    : n >= 1_000   ? `${(n / 1_000).toFixed(1)}K`
+    : String(n);
+
+  const lines = [
+    `# ${'═'.repeat(70)}`,
+    `# MODEL SUMMARY: ${className}`,
+    `# ${'─'.repeat(70)}`,
+    `# Pipeline   : ${pipeline.name}`,
+    `# Layers     : ${active.length}`,
+    `# ~Params    : ${formatNum(totalParams)}`,
+    `# Batch size : ${pipeline.globalParams.batchSize}`,
+    `# Optimizer  : ${pipeline.globalParams.optimizer}`,
+    `# Loss       : ${pipeline.globalParams.lossFunction}`,
+    `# Metrics    : ${pipeline.globalParams.metrics.join(', ')}`,
+    `#`,
+    `# Layer breakdown:`,
+  ];
+  active.forEach((l, i) => {
+    const inF = i === 0 ? (l.inputFeatures ?? l.neurons) : active[i - 1]?.neurons ?? l.neurons;
+    const p   = inF * l.neurons + l.neurons;
+    lines.push(`#   ${String(i + 1).padStart(2)}. [${l.layerType.toUpperCase().padEnd(12)}] ${String(inF).padStart(5)} → ${String(l.neurons).padEnd(5)} | act: ${l.activationFunction.padEnd(10)} | ~${formatNum(p)} params`);
+  });
+  lines.push(`# ${'═'.repeat(70)}`);
+  return lines.join(nl);
+}
+
+function analysisReportSection(analysis: AnalysisConfig, className: string): string {
+  const lines = [
+    `# ${'═'.repeat(70)}`,
+    `# ANALYSIS REPORT: ${className}`,
+    `# ${'─'.repeat(70)}`,
+  ];
+
+  if (analysis.modelDescription) {
+    lines.push(`#`);
+    lines.push(`# DESCRIPTION:`);
+    analysis.modelDescription.split('\n').forEach((l) => lines.push(`#   ${l}`));
+  }
+  if (analysis.datasetDescription) {
+    lines.push(`#`);
+    lines.push(`# DATASET:`);
+    analysis.datasetDescription.split('\n').forEach((l) => lines.push(`#   ${l}`));
+  }
+  if (analysis.inputShape || analysis.outputDescription) {
+    lines.push(`#`);
+    lines.push(`# I/O:`);
+    if (analysis.inputShape)        lines.push(`#   Input : ${analysis.inputShape}`);
+    if (analysis.outputDescription) lines.push(`#   Output: ${analysis.outputDescription}`);
+  }
+  if (analysis.experimentNotes) {
+    lines.push(`#`);
+    lines.push(`# EXPERIMENT NOTES / HYPOTHESIS:`);
+    analysis.experimentNotes.split('\n').forEach((l) => lines.push(`#   ${l}`));
+  }
+  for (const sec of analysis.customSections) {
+    if (!sec.title) continue;
+    lines.push(`#`);
+    lines.push(`# ${sec.title.toUpperCase()}:`);
+    sec.content.split('\n').forEach((l) => lines.push(`#   ${l}`));
+  }
+  lines.push(`# ${'═'.repeat(70)}`);
+  return lines.join(nl);
+}
+
+function metricsStubsSection(
+  analysis: AnalysisConfig,
+  metrics: string[],
+  className: string,
+): string {
+  const fnName = `evaluate_${sanitizeName(className.toLowerCase(), 'model')}`;
+  const lines: string[] = [];
+
+  lines.push(`def ${fnName}(model, test_loader, criterion, device='cpu'):`);
+  lines.push(`${ind(1)}"""Evaluation stubs for ${className}."""`);
+  lines.push(`${ind(1)}model.eval()`);
+  lines.push(`${ind(1)}all_preds, all_targets = [], []`);
+  lines.push(`${ind(1)}total_loss = 0.0`);
+  lines.push('');
+  lines.push(`${ind(1)}with torch.no_grad():`);
+  lines.push(`${ind(2)}for inputs, targets in test_loader:`);
+  lines.push(`${ind(3)}inputs, targets = inputs.to(device), targets.to(device)`);
+  lines.push(`${ind(3)}outputs = model(inputs)`);
+  lines.push(`${ind(3)}total_loss += criterion(outputs, targets).item()`);
+  lines.push(`${ind(3)}preds = outputs.argmax(dim=1) if outputs.dim() > 1 else outputs`);
+  lines.push(`${ind(3)}all_preds.extend(preds.cpu().numpy())`);
+  lines.push(`${ind(3)}all_targets.extend(targets.cpu().numpy())`);
+  lines.push('');
+  lines.push(`${ind(1)}import numpy as np`);
+  lines.push(`${ind(1)}all_preds   = np.array(all_preds)`);
+  lines.push(`${ind(1)}all_targets = np.array(all_targets)`);
+  lines.push(`${ind(1)}test_loss   = total_loss / len(test_loader)`);
+  lines.push('');
+
+  if (metrics.includes('accuracy')) {
+    lines.push(`${ind(1)}# ── Accuracy ─────────────────────────────────────────────────────`);
+    lines.push(`${ind(1)}accuracy = (all_preds == all_targets).mean()`);
+    lines.push(`${ind(1)}print(f"Test Accuracy: {'{'}accuracy:.4f{'}'}")`);
+    lines.push('');
+  }
+
+  if (analysis.includeClassificationReport) {
+    lines.push(`${ind(1)}# ── Classification Report ────────────────────────────────────────`);
+    lines.push(`${ind(1)}try:`);
+    lines.push(`${ind(2)}from sklearn.metrics import classification_report`);
+    lines.push(`${ind(2)}print(classification_report(all_targets, all_preds))`);
+    lines.push(`${ind(1)}except ImportError:`);
+    lines.push(`${ind(2)}print("Install scikit-learn: pip install scikit-learn")`);
+    lines.push('');
+  }
+
+  if (analysis.includeConfusionMatrix) {
+    lines.push(`${ind(1)}# ── Confusion Matrix ─────────────────────────────────────────────`);
+    lines.push(`${ind(1)}try:`);
+    lines.push(`${ind(2)}import matplotlib.pyplot as plt`);
+    lines.push(`${ind(2)}from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay`);
+    lines.push(`${ind(2)}cm = confusion_matrix(all_targets, all_preds)`);
+    lines.push(`${ind(2)}ConfusionMatrixDisplay(cm).plot()`);
+    lines.push(`${ind(2)}plt.title(f"${className} — Confusion Matrix")`);
+    lines.push(`${ind(2)}plt.tight_layout()`);
+    lines.push(`${ind(2)}plt.savefig("confusion_matrix.png", dpi=150)`);
+    lines.push(`${ind(2)}plt.show()`);
+    lines.push(`${ind(1)}except ImportError:`);
+    lines.push(`${ind(2)}print("Install matplotlib + scikit-learn for confusion matrix")`);
+    lines.push('');
+  }
+
+  if (analysis.includeROC) {
+    lines.push(`${ind(1)}# ── ROC / AUC ────────────────────────────────────────────────────`);
+    lines.push(`${ind(1)}try:`);
+    lines.push(`${ind(2)}from sklearn.metrics import roc_auc_score`);
+    lines.push(`${ind(2)}auc = roc_auc_score(all_targets, all_preds, multi_class='ovr', average='macro')`);
+    lines.push(`${ind(2)}print(f"AUC: {'{'}auc:.4f{'}'}")`);
+    lines.push(`${ind(1)}except Exception as e:`);
+    lines.push(`${ind(2)}print(f"AUC: {'{'}e{'}'}")`);
+    lines.push('');
+  }
+
+  if (analysis.includeLossCurve) {
+    lines.push(`${ind(1)}# ── Loss / Accuracy Curve ────────────────────────────────────────`);
+    lines.push(`${ind(1)}# Record train_losses and val_losses during training, then plot:`);
+    lines.push(`${ind(1)}# plt.plot(train_losses, label='Train Loss')`);
+    lines.push(`${ind(1)}# plt.plot(val_losses,   label='Val Loss')`);
+    lines.push(`${ind(1)}# plt.legend(); plt.xlabel('Epoch'); plt.ylabel('Loss')`);
+    lines.push(`${ind(1)}# plt.title('${className} — Training Curves')`);
+    lines.push(`${ind(1)}# plt.savefig('training_curves.png', dpi=150)`);
+    lines.push('');
+  }
+
+  lines.push(`${ind(1)}return {'{'}  'loss': test_loss, 'predictions': all_preds  {'}'}`);
+
+  return lines.join(nl);
+}
+
+export function generateFullExport(
+  pipelines: ArchitecturePipeline[],
+  allLayers: Record<string, NeuralLayer>,
+  opts: ExportOptions,
+): string {
+  const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const sections: string[] = [];
+
+  // File header
+  sections.push([
+    `# ${'═'.repeat(70)}`,
+    `# Generated by Zeal Neural`,
+    `# Date      : ${timestamp}`,
+    `# Pipelines : ${pipelines.map((p) => p.name).join(', ')}`,
+    `# ${'═'.repeat(70)}`,
+  ].join(nl));
+
+  // Imports
+  const importLines = [
+    'import torch',
+    'import torch.nn as nn',
+    'import torch.nn.functional as F',
+    'from torch.utils.data import DataLoader',
+  ];
+  if (opts.includeMetricsStubs) {
+    importLines.push('import numpy as np');
+    importLines.push('# pip install scikit-learn matplotlib  (for metrics stubs)');
+  }
+  sections.push(importLines.join(nl));
+
+  pipelines.forEach((pipeline, idx) => {
+    const activeLayers = pipeline.layerIds
+      .map((id) => allLayers[id])
+      .filter((l): l is NeuralLayer => !!l && l.isActive);
+    if (activeLayers.length === 0) return;
+
+    const className = sanitizeName(
+      toPascalCase(pipeline.name) || `Architecture${idx + 1}`,
+      `Architecture${idx + 1}`,
+    );
+
+    // Model summary comment block
+    if (opts.includeModelSummary) {
+      sections.push(modelSummaryComment(pipeline, allLayers, className));
+    }
+
+    // Analysis report comment block
+    if (opts.includeAnalysisReport && pipeline.analysisConfig) {
+      sections.push(analysisReportSection(pipeline.analysisConfig, className));
+    }
+
+    // Architecture class
+    if (opts.includeArchitectureCode) {
+      const classBody = pipelineToClass(pipeline, allLayers, idx);
+      if (classBody) {
+        sections.push(classBody);
+        const regCmt = regularisationComment(activeLayers);
+        if (regCmt) sections.push(regCmt);
+      }
+    }
+
+    // Training loop
+    if (opts.includeTrainingLoop) {
+      sections.push(trainingLoop(pipeline, className));
+    }
+
+    // Metrics / evaluation stubs
+    if (opts.includeMetricsStubs && pipeline.analysisConfig) {
+      sections.push(metricsStubsSection(
+        pipeline.analysisConfig,
+        pipeline.globalParams.metrics,
+        className,
+      ));
+    }
+  });
+
+  // Validate helper
+  if (opts.includeTrainingLoop) {
+    sections.push(validateFn());
+  }
+
+  // __main__ block
+  const firstPipeline = pipelines[0];
+  if (firstPipeline && opts.includeArchitectureCode) {
+    const firstName = sanitizeName(
+      toPascalCase(firstPipeline.name) || 'Architecture1',
+      'Architecture1',
+    );
+    const firstActiveLayer = firstPipeline.layerIds
+      .map((id) => allLayers[id])
+      .find((l): l is NeuralLayer => !!l?.isActive);
+
+    sections.push([
+      `if __name__ == '__main__':`,
+      `${ind(1)}model = ${firstName}()`,
+      `${ind(1)}print(model)`,
+      `${ind(1)}total = sum(p.numel() for p in model.parameters() if p.requires_grad)`,
+      `${ind(1)}print(f"Trainable parameters: {'{'}total:,{'}'}")`,
+      `${ind(1)}`,
+      `${ind(1)}batch_size    = ${firstPipeline.globalParams.batchSize}`,
+      `${ind(1)}in_features   = ${firstActiveLayer?.inputFeatures ?? firstActiveLayer?.neurons ?? 128}`,
+      `${ind(1)}x = torch.randn(batch_size, in_features)`,
       `${ind(1)}out = model(x)`,
       `${ind(1)}print(f"Input : {'{'}x.shape{'}'}")`,
       `${ind(1)}print(f"Output: {'{'}out.shape{'}'}")`,

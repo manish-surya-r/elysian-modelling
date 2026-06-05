@@ -134,6 +134,39 @@ export interface GlobalParams {
   metrics: string[];
 }
 
+/** Result analysis / evaluation config attached to a pipeline */
+export interface AnalysisConfig {
+  /** Free-text description of the model */
+  modelDescription: string;
+
+  /** Free-text notes on expected results / hypothesis */
+  experimentNotes: string;
+
+  /** Target dataset description */
+  datasetDescription: string;
+
+  /** Input shape description, e.g. "(batch, 128)" */
+  inputShape: string;
+
+  /** Output shape / task description */
+  outputDescription: string;
+
+  /** Whether to include a confusion matrix stub */
+  includeConfusionMatrix: boolean;
+
+  /** Whether to include a loss curve stub */
+  includeLossCurve: boolean;
+
+  /** Whether to include a classification report stub */
+  includeClassificationReport: boolean;
+
+  /** Whether to include a ROC/AUC stub */
+  includeROC: boolean;
+
+  /** Extra custom analysis sections (title → content) */
+  customSections: { title: string; content: string }[];
+}
+
 export interface ArchitecturePipeline {
   /** Unique identifier */
   id: string;
@@ -147,11 +180,26 @@ export interface ArchitecturePipeline {
   /** Training / execution parameters */
   globalParams: GlobalParams;
 
+  /** Analysis / evaluation configuration */
+  analysisConfig: AnalysisConfig;
+
   /** Accent color for this pipeline's connections and bounding box */
   boundingBoxColor: string;
 
   /** Whether the global-params panel is open */
   isGlobalPanelOpen: boolean;
+}
+
+/** Export options selected by the user in ExportDialog */
+export interface ExportOptions {
+  filename: string;
+  includeArchitectureCode: boolean;
+  includeTrainingLoop: boolean;
+  includeModelSummary: boolean;
+  includeAnalysisReport: boolean;
+  includeMetricsStubs: boolean;
+  includeInlineComments: boolean;
+  format: 'single_py' | 'zip';
 }
 
 // ── Canvas Settings ───────────────────────────────────────────────────────────
@@ -172,6 +220,9 @@ export interface CanvasSettings {
   /** Background color override (null = use theme default) */
   backgroundColorOverride: string | null;
 
+  /** Layer (block) fill color override (null = use theme default) */
+  layerColorOverride: string | null;
+
   /** Hex color for connection lines */
   lineColor: string;
 
@@ -180,6 +231,9 @@ export interface CanvasSettings {
 
   /** Whether to show the grid overlay */
   showGrid: boolean;
+
+  /** Grid line opacity (0–1) */
+  gridOpacity: number;
 
   /** Whether to show neuron count labels on active cells */
   showLabels: boolean;
@@ -359,6 +413,21 @@ export function makeDefaultLayer(gridX: number, gridY: number, id: string): Neur
   };
 }
 
+export function makeDefaultAnalysisConfig(): AnalysisConfig {
+  return {
+    modelDescription: '',
+    experimentNotes: '',
+    datasetDescription: '',
+    inputShape: '',
+    outputDescription: '',
+    includeConfusionMatrix: false,
+    includeLossCurve: true,
+    includeClassificationReport: false,
+    includeROC: false,
+    customSections: [],
+  };
+}
+
 /** Default pipeline factory */
 export function makeDefaultPipeline(id: string, colorIndex = 0): ArchitecturePipeline {
   return {
@@ -373,6 +442,7 @@ export function makeDefaultPipeline(id: string, colorIndex = 0): ArchitecturePip
       optimizer: 'adam',
       metrics: ['accuracy', 'loss'],
     },
+    analysisConfig: makeDefaultAnalysisConfig(),
     boundingBoxColor: PIPELINE_COLORS[colorIndex % PIPELINE_COLORS.length],
     isGlobalPanelOpen: false,
   };
@@ -385,9 +455,11 @@ export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
   panY: 0,
   theme: 'dark',
   backgroundColorOverride: null,
+  layerColorOverride: null,
   lineColor: '#6c63ff',
   lineStyle: 'solid',
   showGrid: true,
+  gridOpacity: 0.7,
   showLabels: true,
   showMiniMap: false,
   snapToGrid: false,
