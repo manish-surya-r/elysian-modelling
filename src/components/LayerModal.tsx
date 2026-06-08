@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Layer Configuration Modal (Popover)
+// Elysian [neural] — Layer Configuration Modal (Popover)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';

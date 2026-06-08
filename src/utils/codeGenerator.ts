@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Python End-to-End Pipeline Code Generator
+// Elysian [neural] — Python End-to-End Pipeline Code Generator
 // Generates a structured Python script containing Feature_engineering,
 // Modelling, and Evaluation classes based on workspace configurations.
 // ─────────────────────────────────────────────────────────────────────────────

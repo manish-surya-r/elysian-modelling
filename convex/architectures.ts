@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Convex Mutations & Queries
+// Elysian [neural] — Convex Mutations & Queries
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { mutation, query } from './_generated/server';

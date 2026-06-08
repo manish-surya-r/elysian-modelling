@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Architecture Panel
+// Elysian [neural] — Architecture Panel
 // Full configuration: training params + metrics + result analysis + export opts
 // Opens when user clicks a pipeline tab on the canvas or bottom bar
 // ─────────────────────────────────────────────────────────────────────────────

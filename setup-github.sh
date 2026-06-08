@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────────────
-# Zeal Neural — GitHub setup + GitHub Pages deploy script
+# Elysian [neural] — GitHub setup + GitHub Pages deploy script
 # Run from inside the project folder:
 #   bash "/Users/shambala/Claude/Projects/ZEAL Neural/setup-github.sh"
 # ─────────────────────────────────────────────────────────────────────────────
@@ -13,7 +13,7 @@ GITHUB_USER="manish-surya-r"
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  Zeal Neural — GitHub Deploy"
+echo "  Elysian [neural] — GitHub Deploy"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
 
@@ -52,7 +52,7 @@ if git diff --cached --quiet; then
   echo "✓ Nothing new to commit"
 else
   echo "▶ Committing..."
-  git commit -m "feat: initial Zeal Neural — visual PyTorch architecture designer"
+  git commit -m "feat: initial Elysian [neural] — visual PyTorch architecture designer"
 fi
 
 # ── Step 5: Create GitHub repo & push ────────────────────────────────────────

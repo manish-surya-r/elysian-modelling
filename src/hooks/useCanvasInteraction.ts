@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Canvas Pan / Zoom / Click Interaction Hook
+// Elysian [neural] — Canvas Pan / Zoom / Click Interaction Hook
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useRef, useCallback, useEffect } from 'react';

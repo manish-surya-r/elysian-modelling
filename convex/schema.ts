@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Convex Schema
+// Elysian [neural] — Convex Schema
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { defineSchema, defineTable } from 'convex/server';

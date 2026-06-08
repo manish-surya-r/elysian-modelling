@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Double-click this file to build and deploy Zeal Neural to GitHub Pages
+# Double-click this file to build and deploy Elysian [neural] to GitHub Pages
 cd "/Users/shambala/Claude/Projects/ZEAL Neural"
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  Zeal Neural — Installing deps & deploying to GitHub Pages"
+echo "  Elysian [neural] — Installing deps & deploying to GitHub Pages"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 npm install && npm run deploy

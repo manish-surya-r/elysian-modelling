@@ -3,7 +3,7 @@ cd "/Users/shambala/Claude/Projects/ZEAL Neural"
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  Zeal Neural — Final Deploy to GitHub Pages"
+echo "  Elysian [neural] — Final Deploy to GitHub Pages"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 # Restore to the URL GitHub Desktop actually used (manish-surya, no -r)

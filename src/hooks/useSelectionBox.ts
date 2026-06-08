@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Rubber-Band Multi-Select Hook
+// Elysian [neural] — Rubber-Band Multi-Select Hook
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useRef, useState, useCallback } from 'react';

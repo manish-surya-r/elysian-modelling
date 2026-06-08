@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — SVG Pipeline Bounding Box Overlays
+// Elysian [neural] — SVG Pipeline Bounding Box Overlays
 // Draws a labelled rounded rect around each pipeline's active layers
 // ─────────────────────────────────────────────────────────────────────────────
 

@@ -3,7 +3,7 @@ cd "/Users/shambala/Claude/Projects/ZEAL Neural"
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  Zeal Neural — Fix remote + Deploy to GitHub Pages"
+echo "  Elysian [neural] — Fix remote + Deploy to GitHub Pages"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 echo "▶ Fixing git remote URL..."

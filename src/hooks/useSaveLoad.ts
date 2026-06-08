@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Save / Load Hook (Convex integration)
+// Elysian [neural] — Save / Load Hook (Convex integration)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -44,7 +44,7 @@ export function useSaveLoad() {
   const saveToLocalStorage = useCallback((slug: string, title: string) => {
     const data = serialise();
     try {
-      localStorage.setItem(`zeal-neural:${slug}`, JSON.stringify({ ...data, title, updatedAt: new Date().toISOString() }));
+      localStorage.setItem(`elysian-neural:${slug}`, JSON.stringify({ ...data, title, updatedAt: new Date().toISOString() }));
     } catch {
       // Quota exceeded — silently ignore
     }
@@ -53,7 +53,11 @@ export function useSaveLoad() {
 
   const loadFromLocalStorage = useCallback((slug: string): boolean => {
     try {
-      const raw = localStorage.getItem(`zeal-neural:${slug}`);
+      let raw = localStorage.getItem(`elysian-neural:${slug}`);
+      if (!raw) {
+        // Fallback for backwards compatibility with older saves
+        raw = localStorage.getItem(`zeal-neural:${slug}`);
+      }
       if (!raw) return false;
       const { layersJson, pipelinesJson, settingsJson } = JSON.parse(raw);
       loadFromSaved(

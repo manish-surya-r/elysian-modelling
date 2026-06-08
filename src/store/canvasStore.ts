@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Global Zustand Store
+// Elysian [neural] — Global Zustand Store
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { create } from 'zustand';

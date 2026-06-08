@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — SVG Connection Lines Between Layers
+// Elysian [neural] — SVG Connection Lines Between Layers
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useMemo } from 'react';

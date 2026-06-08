@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Export Dialog
+// Elysian [neural] — Export Dialog
 // User picks what to include, types a filename, downloads to their machine
 // ─────────────────────────────────────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Zeal Neural — Individual Layer Cell (active node on the canvas)
+// Elysian [neural] — Individual Layer Cell (active node on the canvas)
 // White/light block on dark canvas, colorful accent strip at top
 // ─────────────────────────────────────────────────────────────────────────────
 

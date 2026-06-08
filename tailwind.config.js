@@ -7,8 +7,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Zeal Neural brand palette
-        zeal: {
+        // Elysian [neural] brand palette
+        elysian: {
           bg:       '#0a0a0f',
           surface:  '#12121a',
           panel:    '#1a1a28',
