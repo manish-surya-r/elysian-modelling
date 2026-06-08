@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
-  base: '/zeal-neural/', // GitHub Pages subdirectory
+  base: '/elysian-neural/', // GitHub Pages subdirectory
   resolve: {
     alias: {
       '@': '/src',

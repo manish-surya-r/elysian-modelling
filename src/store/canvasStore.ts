@@ -22,6 +22,11 @@ import {
   WeightInitialization,
   WeightBalancing,
   LayerType,
+  FeatureEngineeringStep,
+  MLModelConfig,
+  EvaluationConfig,
+  InputSetupConfig,
+  InputVariable,
 } from '@/types/neural';
 
 // ── State shape ───────────────────────────────────────────────────────────────
@@ -47,6 +52,9 @@ export interface CanvasState {
   currentSlug: string | null;
   isDirty: boolean;
   isSaving: boolean;
+  activeStage: number;
+  openStages: Record<number, boolean>;
+  allowMultipleStages: boolean;
 }
 
 // ── Actions shape ─────────────────────────────────────────────────────────────
@@ -54,6 +62,7 @@ export interface CanvasState {
 export interface CanvasActions {
   // ─ Layer CRUD ────────────────────────────────────────────────────────────
   activateLayer: (gridX: number, gridY: number) => string;
+  getOrCreateLayer: (gridX: number, gridY: number) => string;
   deactivateLayer: (id: string) => void;
   updateLayer: (id: string, patch: Partial<NeuralLayer>) => void;
   deleteLayer: (id: string) => void;
@@ -70,6 +79,13 @@ export interface CanvasActions {
   removeLayerFromPipeline: (pipelineId: string, layerId: string) => void;
   reorderPipelineLayers: (pipelineId: string, fromIdx: number, toIdx: number) => void;
   toggleGlobalPanel: (pipelineId: string) => void;
+
+  // ─ Pipeline Extended configurations ──────────────────────────────────────
+  setPipelineModelMode: (pipelineId: string, mode: 'nn' | 'ml') => void;
+  updatePipelineMLConfig: (pipelineId: string, patch: Partial<MLModelConfig>) => void;
+  updatePipelineEvaluationConfig: (pipelineId: string, patch: Partial<EvaluationConfig>) => void;
+  updateFeatureStep: (pipelineId: string, stepId: string, patch: Partial<FeatureEngineeringStep>) => void;
+  deleteFeatureStep: (pipelineId: string, stepId: string) => void;
 
   // ─ Canvas controls ────────────────────────────────────────────────────────
   setZoom: (zoom: number) => void;
@@ -106,6 +122,18 @@ export interface CanvasActions {
   ) => void;
   markClean: (slug: string) => void;
   resetCanvas: () => void;
+  setStageActive: (stage: number) => void;
+  toggleStageOpen: (stage: number) => void;
+  setAllowMultipleStages: (allow: boolean) => void;
+  updatePipelineGridSize: (pipelineId: string, rows: number, cols: number) => void;
+  updatePipelineInputsConfig: (pipelineId: string, patch: Partial<InputSetupConfig>) => void;
+  updatePipelineFeatureConnections: (pipelineId: string, connections: { from: string; to: string }[]) => void;
+  updatePipelineGlobalParams: (pipelineId: string, patch: any) => void;
+  updatePipelineStats: (pipelineId: string, stats: any | undefined) => void;
+  updatePipelineVisualConfig: (pipelineId: string, patch: any) => void;
+  updateLayerConnections: (layerId: string, inputLayerId: string | null, outputLayerId: string | null) => void;
+  setPipelineTaskAndTarget: (pipelineId: string, taskCategory: string, targetColumn: string | undefined) => void;
+  updateJupyterState: (pipelineId: string, patch: { logs?: string[]; isRunning?: boolean; progress?: number }) => void;
 }
 
 // ── Initial state ─────────────────────────────────────────────────────────────
@@ -126,6 +154,9 @@ const initialState: CanvasState = {
   currentSlug: null,
   isDirty: false,
   isSaving: false,
+  activeStage: 4,
+  openStages: { 1: false, 2: false, 3: false, 4: true, 5: false, 6: false, 7: false },
+  allowMultipleStages: false,
 };
 
 // ── Store ─────────────────────────────────────────────────────────────────────
@@ -138,7 +169,6 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
   activateLayer: (gridX, gridY) => {
     const existing = get().getLayerAt(gridX, gridY);
     if (existing) {
-      // Already exists — just toggle active + open modal
       get().updateLayer(existing.id, { isActive: true });
       return existing.id;
     }
@@ -155,24 +185,95 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
     return id;
   },
 
-  deactivateLayer: (id) => {
+  getOrCreateLayer: (gridX, gridY) => {
+    const existing = get().getLayerAt(gridX, gridY);
+    if (existing) {
+      return existing.id;
+    }
+    const id = nanoid(8);
+    const layer = makeDefaultLayer(gridX, gridY, id);
+    layer.isActive = false; // Start inactive until activated in modal
     set((s) => ({
-      layers: {
-        ...s.layers,
-        [id]: { ...s.layers[id], isActive: false },
-      },
+      layers: { ...s.layers, [id]: layer },
       isDirty: true,
     }));
+    return id;
+  },
+
+  deactivateLayer: (id) => {
+    get().updateLayer(id, { isActive: false });
   },
 
   updateLayer: (id, patch) => {
-    set((s) => ({
-      layers: {
-        ...s.layers,
-        [id]: { ...s.layers[id], ...patch },
-      },
-      isDirty: true,
-    }));
+    set((s) => {
+      const existingLayer = s.layers[id];
+      if (!existingLayer) return {};
+
+      // Initialize default inputs if transitioning to input role
+      let nextInputs = patch.inputs ?? existingLayer.inputs;
+      if (patch.layerRole === 'input' && (!existingLayer.inputs || existingLayer.inputs.length === 0)) {
+        nextInputs = [{ name: 'input_0', shape: '128', dataType: 'float32' }];
+      }
+
+      const updatedLayer = {
+        ...existingLayer,
+        ...patch,
+        inputs: nextInputs,
+      };
+
+      // Add to pipeline if activated
+      let nextPipelines = s.pipelines;
+      if (patch.isActive === true && s.activePipelineId) {
+        const pipeline = s.pipelines[s.activePipelineId];
+        if (pipeline && !pipeline.layerIds.includes(id)) {
+          const sortedIds = [...pipeline.layerIds, id].sort((a, b) => {
+            const la = a === id ? updatedLayer : s.layers[a];
+            const lb = b === id ? updatedLayer : s.layers[b];
+            if (!la || !lb) return 0;
+            if (la.gridY !== lb.gridY) return la.gridY - lb.gridY;
+            return la.gridX - lb.gridX;
+          });
+          nextPipelines = {
+            ...s.pipelines,
+            [s.activePipelineId]: {
+              ...pipeline,
+              layerIds: sortedIds,
+            }
+          };
+        }
+      }
+
+      // Enforce output layer rule (only one output per pipeline)
+      const roleIsOutput = patch.layerRole === 'output' || (patch.isActive === true && updatedLayer.layerRole === 'output');
+      if (roleIsOutput) {
+        const pipelineId = Object.keys(s.pipelines).find((pid) =>
+          s.pipelines[pid].layerIds.includes(id)
+        );
+        if (pipelineId) {
+          const pipeline = s.pipelines[pipelineId];
+          const nextLayers = { ...s.layers, [id]: updatedLayer };
+          pipeline.layerIds.forEach((lid) => {
+            if (lid !== id && nextLayers[lid]?.layerRole === 'output') {
+              nextLayers[lid] = { ...nextLayers[lid], layerRole: 'hidden' };
+            }
+          });
+          return {
+            layers: nextLayers,
+            pipelines: nextPipelines,
+            isDirty: true,
+          };
+        }
+      }
+
+      return {
+        layers: {
+          ...s.layers,
+          [id]: updatedLayer,
+        },
+        pipelines: nextPipelines,
+        isDirty: true,
+      };
+    });
   },
 
   deleteLayer: (id) => {
@@ -326,6 +427,90 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
     });
   },
 
+  setPipelineModelMode: (pipelineId, mode) => {
+    set((s) => ({
+      pipelines: {
+        ...s.pipelines,
+        [pipelineId]: { ...s.pipelines[pipelineId], modelMode: mode },
+      },
+      isDirty: true,
+    }));
+  },
+
+  updatePipelineMLConfig: (pipelineId, patch) => {
+    set((s) => ({
+      pipelines: {
+        ...s.pipelines,
+        [pipelineId]: {
+          ...s.pipelines[pipelineId],
+          mlConfig: { ...s.pipelines[pipelineId].mlConfig, ...patch },
+        },
+      },
+      isDirty: true,
+    }));
+  },
+
+  updatePipelineEvaluationConfig: (pipelineId, patch) => {
+    set((s) => ({
+      pipelines: {
+        ...s.pipelines,
+        [pipelineId]: {
+          ...s.pipelines[pipelineId],
+          evaluationConfig: { ...s.pipelines[pipelineId].evaluationConfig, ...patch },
+        },
+      },
+      isDirty: true,
+    }));
+  },
+
+  updateFeatureStep: (pipelineId, stepId, patch) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      const existing = pipeline.featureSteps[stepId] ?? {
+        id: stepId,
+        gridX: parseInt(stepId.split(',')[0], 10),
+        gridY: parseInt(stepId.split(',')[1], 10),
+        isActive: false,
+        type: 'scaler',
+        method: 'standard',
+        columns: 'all',
+        params: {},
+      };
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            featureSteps: {
+              ...pipeline.featureSteps,
+              [stepId]: { ...existing, ...patch },
+            },
+          },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  deleteFeatureStep: (pipelineId, stepId) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      const { [stepId]: _, ...rest } = pipeline.featureSteps;
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            featureSteps: rest,
+          },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
   // ─────────────────── Canvas controls ─────────────────────────────────────
 
   setZoom: (zoom) => {
@@ -426,22 +611,56 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
         .map((id) => layers[id])
         .filter((l) => l?.isActive);
 
-      for (let i = 0; i < activeLayers.length - 1; i++) {
-        const from = activeLayers[i];
-        const to = activeLayers[i + 1];
-        if (from && to) {
-          connections.push({
-            id: `${from.id}-${to.id}`,
-            fromLayerId: from.id,
-            toLayerId: to.id,
-            pipelineId: pipeline.id,
-            color: pipeline.boundingBoxColor,
-            style: get().canvasSettings.lineStyle,
-          });
+      const hasCustomConnections = activeLayers.some(l => l.inputLayerId || l.outputLayerId);
+
+      if (hasCustomConnections) {
+        activeLayers.forEach((layer) => {
+          if (layer.inputLayerId && layers[layer.inputLayerId]?.isActive) {
+            connections.push({
+              id: `${layer.inputLayerId}-${layer.id}`,
+              fromLayerId: layer.inputLayerId,
+              toLayerId: layer.id,
+              pipelineId: pipeline.id,
+              color: pipeline.boundingBoxColor,
+              style: get().canvasSettings.lineStyle,
+            });
+          }
+          if (layer.outputLayerId && layers[layer.outputLayerId]?.isActive) {
+            connections.push({
+              id: `${layer.id}-${layer.outputLayerId}`,
+              fromLayerId: layer.id,
+              toLayerId: layer.outputLayerId,
+              pipelineId: pipeline.id,
+              color: pipeline.boundingBoxColor,
+              style: get().canvasSettings.lineStyle,
+            });
+          }
+        });
+      } else {
+        for (let i = 0; i < activeLayers.length - 1; i++) {
+          const from = activeLayers[i];
+          const to = activeLayers[i + 1];
+          if (from && to) {
+            connections.push({
+              id: `${from.id}-${to.id}`,
+              fromLayerId: from.id,
+              toLayerId: to.id,
+              pipelineId: pipeline.id,
+              color: pipeline.boundingBoxColor,
+              style: get().canvasSettings.lineStyle,
+            });
+          }
         }
       }
     }
-    return connections;
+
+    const seen = new Set<string>();
+    return connections.filter(conn => {
+      const key = `${conn.fromLayerId}->${conn.toLayerId}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   },
 
   getPipelineForLayer: (layerId) => {
@@ -482,6 +701,209 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
       isDirty: false,
     });
   },
+
+  setStageActive: (stage) => {
+    set((s) => {
+      const nextOpen = s.allowMultipleStages
+        ? { ...s.openStages, [stage]: true }
+        : { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false, [stage]: true };
+      return {
+        activeStage: stage,
+        openStages: nextOpen,
+      };
+    });
+  },
+
+  toggleStageOpen: (stage) => {
+    set((s) => {
+      const nextOpen = { ...s.openStages, [stage]: !s.openStages[stage] };
+      // If we closed the active stage, set activeStage to first open stage if any
+      let nextActive = s.activeStage;
+      if (!nextOpen[stage] && s.activeStage === stage) {
+        const firstOpen = [1, 2, 3, 4, 5, 6, 7].find((i) => nextOpen[i]);
+        if (firstOpen) nextActive = firstOpen;
+      }
+      // If we opened a stage and multiple stages is off, close others
+      if (nextOpen[stage] && !s.allowMultipleStages) {
+        [1, 2, 3, 4, 5, 6, 7].forEach((i) => {
+          nextOpen[i] = i === stage;
+        });
+        nextActive = stage;
+      }
+      return {
+        openStages: nextOpen,
+        activeStage: nextActive,
+      };
+    });
+  },
+
+  setAllowMultipleStages: (allow) => {
+    set((s) => {
+      const nextOpen = { ...s.openStages };
+      if (!allow) {
+        // Only keep active stage open
+        [1, 2, 3, 4, 5, 6, 7].forEach((i) => {
+          nextOpen[i] = i === s.activeStage;
+        });
+      }
+      return {
+        allowMultipleStages: allow,
+        openStages: nextOpen,
+      };
+    });
+  },
+
+  updatePipelineGridSize: (pipelineId, rows, cols) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            gridSize: { rows, cols },
+          },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  updatePipelineInputsConfig: (pipelineId, patch) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      const current = pipeline.inputsConfig ?? { numInputs: 0, inputs: [] };
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            inputsConfig: { ...current, ...patch },
+          },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  updatePipelineFeatureConnections: (pipelineId, connections) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            featureConnections: connections,
+          },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  updatePipelineGlobalParams: (pipelineId, patch) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            globalParams: { ...pipeline.globalParams, ...patch },
+          },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  updatePipelineStats: (pipelineId, stats) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: { ...pipeline, datasetStats: stats },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  updatePipelineVisualConfig: (pipelineId, patch) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      const current = pipeline.visualizationConfig ?? {
+        plotType: 'histogram',
+        xAxisColumn: '',
+        yAxisColumn: '',
+        hueColumn: '',
+      };
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            visualizationConfig: { ...current, ...patch },
+          },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  updateLayerConnections: (layerId, inputLayerId, outputLayerId) => {
+    set((s) => {
+      const layer = s.layers[layerId];
+      if (!layer) return {};
+      return {
+        layers: {
+          ...s.layers,
+          [layerId]: { ...layer, inputLayerId, outputLayerId },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  setPipelineTaskAndTarget: (pipelineId, taskCategory, targetColumn) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: { ...pipeline, taskCategory, targetColumn },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  updateJupyterState: (pipelineId, patch) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            jupyterLogs: patch.logs ?? pipeline.jupyterLogs,
+            jupyterIsRunning: patch.isRunning !== undefined ? patch.isRunning : pipeline.jupyterIsRunning,
+            jupyterProgress: patch.progress !== undefined ? patch.progress : pipeline.jupyterProgress,
+          },
+        },
+      };
+    });
+  },
 }));
 
 // ── Convenience selectors (use outside component for memoisation) ─────────────
@@ -504,55 +926,64 @@ export const selectThemeColors = (theme: CanvasTheme) => {
     cellSubtext: string; // secondary text on active block
   }> = {
     dark: {
-      bg:          '#0f0f13',
-      grid:        '#2a2a40',
-      gridBorder:  '#3a3a55',
-      cell:        '#1a1a26',
+      bg:          '#0d0d14',
+      grid:        '#3a3a58',   // more visible grid lines
+      gridBorder:  '#5a5a80',   // clearly visible cell outlines
+      cell:        '#1e1e2e',   // slightly lighter inactive slots
       cellActive:  '#ffffff',
       cellText:    '#111118',
       cellSubtext: '#44444f',
     },
     midnight: {
       bg:          '#08081a',
-      grid:        '#1a1a38',
-      gridBorder:  '#2a2a50',
-      cell:        '#12122a',
+      grid:        '#2a2a52',
+      gridBorder:  '#3d3d70',
+      cell:        '#14143a',
       cellActive:  '#f5f5ff',
       cellText:    '#0d0d20',
       cellSubtext: '#3a3a55',
     },
     deep_space: {
       bg:          '#050508',
-      grid:        '#151525',
-      gridBorder:  '#222235',
-      cell:        '#0d0d18',
+      grid:        '#252538',
+      gridBorder:  '#38384d',
+      cell:        '#121220',
       cellActive:  '#f0f0f8',
       cellText:    '#0a0a14',
       cellSubtext: '#333345',
     },
     light: {
-      bg:          '#e8e8f0',
-      grid:        '#b0b0cc',
-      gridBorder:  '#9090b8',
-      cell:        '#d8d8e8',
+      bg:          '#e0e0ee',
+      grid:        '#8888bb',
+      gridBorder:  '#7070a8',
+      cell:        '#d0d0e8',
       cellActive:  '#ffffff',
       cellText:    '#1a1a2e',
       cellSubtext: '#6060a0',
     },
+    light_dark_cells: {
+      bg:          '#f4f5f8',
+      grid:        '#d0d2d9',
+      gridBorder:  '#b0b4c3',
+      cell:        '#e4e6ec',
+      cellActive:  '#1e2230',
+      cellText:    '#ffffff',
+      cellSubtext: '#a0a3b2',
+    },
     forest: {
       bg:          '#080f0a',
-      grid:        '#162218',
-      gridBorder:  '#253828',
-      cell:        '#101a12',
+      grid:        '#253828',
+      gridBorder:  '#3a5040',
+      cell:        '#121e14',
       cellActive:  '#f0fff2',
       cellText:    '#0d1a0f',
       cellSubtext: '#2a4a2e',
     },
     ocean: {
       bg:          '#060c14',
-      grid:        '#0e1e30',
-      gridBorder:  '#162840',
-      cell:        '#0a1420',
+      grid:        '#183050',
+      gridBorder:  '#244266',
+      cell:        '#0e1e2e',
       cellActive:  '#f0f8ff',
       cellText:    '#0a1424',
       cellSubtext: '#1e3850',

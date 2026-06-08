@@ -14,12 +14,14 @@ import {
   WEIGHT_INIT_OPTIONS,
   WEIGHT_BALANCING_OPTIONS,
   LAYER_TYPE_OPTIONS,
+  LAYER_ROLE_OPTIONS,
   NEURON_PRESETS,
   DROPOUT_PRESETS,
   ActivationFunction,
   WeightInitialization,
   WeightBalancing,
   LayerType,
+  LayerRole,
   neuronCountToHeight,
   CELL_BASE_HEIGHT,
 } from '@/types/neural';
@@ -194,6 +196,13 @@ export function LayerModal({ layerId, anchorX, anchorY, onClose }: LayerModalPro
   const pipeline    = getPipelineForLayer(layerId);
   const accentColor = layer?.colorOverride ?? pipeline?.boundingBoxColor ?? '#6c63ff';
 
+  const activeLayers = useCanvasStore((s) => {
+    if (!pipeline) return [];
+    return pipeline.layerIds
+      .map((id) => s.layers[id])
+      .filter((l) => l && l.isActive && l.id !== layerId);
+  });
+
   const [activeTab, setActiveTab] = useState<'config' | 'advanced'>('config');
 
   // Position the modal so it stays within viewport
@@ -326,6 +335,111 @@ export function LayerModal({ layerId, anchorX, anchorY, onClose }: LayerModalPro
               />
             </div>
 
+            {/* Layer Role (Input / Hidden / Output) */}
+            <div>
+              <Label>Layer Role</Label>
+              <div className="flex gap-1.5">
+                {LAYER_ROLE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => update({ layerRole: opt.value as LayerRole })}
+                    className="flex-1 py-1.5 rounded text-[10px] font-mono font-semibold transition-all"
+                    style={{
+                      background: layer.layerRole === opt.value ? `${opt.color}28` : '#1a1a28',
+                      border:     `1px solid ${layer.layerRole === opt.value ? opt.color : '#2a2a3d'}`,
+                      color:      layer.layerRole === opt.value ? opt.color : '#8888aa',
+                    }}
+                  >
+                    {opt.label.split(' ')[0]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Input Specs Configuration (Only visible for Input role) */}
+            {layer.layerRole === 'input' && (
+              <div className="space-y-3 p-3 rounded-lg border border-[#2a2a3d] bg-[#0a0a1a]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[9px] font-mono uppercase tracking-widest text-[#8888aa] font-bold">Inputs List</span>
+                  <button
+                    onClick={() => {
+                      const list = layer.inputs ? [...layer.inputs] : [];
+                      list.push({ name: `input_${list.length}`, shape: '128', dataType: 'float32' });
+                      update({ inputs: list });
+                    }}
+                    className="text-[9px] font-mono px-2 py-0.5 rounded bg-[#6c63ff] text-white hover:bg-[#8b83ff] font-semibold"
+                  >
+                    + Add Input
+                  </button>
+                </div>
+                <div className="space-y-2 max-h-[150px] overflow-y-auto pr-1">
+                  {(layer.inputs || [{ name: 'input_0', shape: '128', dataType: 'float32' }]).map((inp, idx) => (
+                    <div key={idx} className="flex flex-col gap-1 p-2 rounded bg-[#12121a] border border-[#1a1a28]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-mono text-[#6c63ff] font-bold">#{idx + 1} Input</span>
+                        {idx > 0 && (
+                          <button
+                            onClick={() => {
+                              const list = [...(layer.inputs || [])];
+                              list.splice(idx, 1);
+                              update({ inputs: list });
+                            }}
+                            className="text-[8px] font-mono text-[#ff6584] hover:underline"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        <div>
+                          <label className="text-[8px] font-mono text-gray-500 block">Name</label>
+                          <input
+                            type="text"
+                            value={inp.name}
+                            onChange={(e) => {
+                              const list = [...(layer.inputs || [])];
+                              list[idx] = { ...inp, name: e.target.value };
+                              update({ inputs: list });
+                            }}
+                            className="w-full px-1.5 py-0.5 rounded text-[9px] font-mono bg-[#0a0a1a] border border-[#2a2a3d] text-white outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[8px] font-mono text-gray-500 block">Shape</label>
+                          <input
+                            type="text"
+                            value={inp.shape}
+                            onChange={(e) => {
+                              const list = [...(layer.inputs || [])];
+                              list[idx] = { ...inp, shape: e.target.value };
+                              update({ inputs: list });
+                            }}
+                            className="w-full px-1.5 py-0.5 rounded text-[9px] font-mono bg-[#0a0a1a] border border-[#2a2a3d] text-white outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[8px] font-mono text-gray-500 block">Type</label>
+                          <select
+                            value={inp.dataType}
+                            onChange={(e) => {
+                              const list = [...(layer.inputs || [])];
+                              list[idx] = { ...inp, dataType: e.target.value };
+                              update({ inputs: list });
+                            }}
+                            className="w-full px-1 py-0.5 rounded text-[9px] font-mono bg-[#0a0a1a] border border-[#2a2a3d] text-white outline-none"
+                          >
+                            {['float32', 'float64', 'int32', 'int64', 'uint8', 'bool', 'string'].map((dt) => (
+                              <option key={dt} value={dt}>{dt}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Layer type */}
             <div>
               <Label>Layer Type</Label>
@@ -399,6 +513,43 @@ export function LayerModal({ layerId, anchorX, anchorY, onClose }: LayerModalPro
 
         {activeTab === 'advanced' && (
           <>
+            {/* Custom DAG Connections */}
+            <div className="space-y-3 p-3 rounded-lg border border-[#2a2a3d] bg-[#0a0a1a] mb-4">
+              <span className="block text-[9px] font-mono uppercase tracking-widest text-[#8888aa] font-bold">Custom DAG Connections</span>
+              
+              <div>
+                <Label>Custom Input Layer</Label>
+                <select
+                  value={layer.inputLayerId ?? ''}
+                  onChange={(e) => update({ inputLayerId: e.target.value === '' ? null : e.target.value })}
+                  className="w-full px-2 py-1.5 rounded text-xs font-mono bg-[#12121a] border border-[#2a2a3d] text-white outline-none"
+                >
+                  <option value="">-- Sequential Fallback --</option>
+                  {(activeLayers || []).map(l => (
+                    <option key={l.id} value={l.id}>
+                      {l.label || `${l.layerType.toUpperCase()} (${l.gridX}, ${l.gridY})`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <Label>Custom Output Layer</Label>
+                <select
+                  value={layer.outputLayerId ?? ''}
+                  onChange={(e) => update({ outputLayerId: e.target.value === '' ? null : e.target.value })}
+                  className="w-full px-2 py-1.5 rounded text-xs font-mono bg-[#12121a] border border-[#2a2a3d] text-white outline-none"
+                >
+                  <option value="">-- Sequential Fallback --</option>
+                  {(activeLayers || []).map(l => (
+                    <option key={l.id} value={l.id}>
+                      {l.label || `${l.layerType.toUpperCase()} (${l.gridX}, ${l.gridY})`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             {/* Weight initialization */}
             <div>
               <Label>Weight Initialization</Label>

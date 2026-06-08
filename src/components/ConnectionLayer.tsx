@@ -9,6 +9,7 @@ import {
   CELL_WIDTH,
   CELL_BASE_HEIGHT,
   CELL_GAP,
+  VISUAL_LAYER_WIDTH,
   neuronCountToHeight,
 } from '@/types/neural';
 
@@ -17,15 +18,24 @@ interface ConnectionLayerProps {
   layers:      Record<string, NeuralLayer>;
   worldW:      number;
   worldH:      number;
+  rowOffsets:  number[];
+  rowHeights:  number[];
 }
 
-function layerCenter(layer: NeuralLayer): { x: number; y: number } {
-  const cellStep = CELL_WIDTH  + CELL_GAP;
-  const rowStep  = CELL_BASE_HEIGHT + CELL_GAP;
-  const height   = layer.isActive ? neuronCountToHeight(layer.neurons) : CELL_BASE_HEIGHT;
+function layerCenter(
+  layer: NeuralLayer,
+  rowOffsets: number[],
+  rowHeights: number[],
+): { x: number; y: number } {
+  const cellStep = CELL_WIDTH + CELL_GAP;
+  const layerH   = layer.isActive ? neuronCountToHeight(layer.neurons) : CELL_BASE_HEIGHT;
+  const rowOff   = rowOffsets[layer.gridY] ?? layer.gridY * (CELL_BASE_HEIGHT + CELL_GAP);
+  const rowH     = rowHeights[layer.gridY] ?? CELL_BASE_HEIGHT;
+  // Centered within the row
+  const topY = rowOff + Math.max(0, (rowH - layerH) / 2);
   return {
     x: layer.gridX * cellStep + CELL_WIDTH / 2,
-    y: layer.gridY * rowStep  + height / 2,
+    y: topY + layerH / 2,
   };
 }
 
@@ -38,16 +48,19 @@ interface ConnectionPathProps {
   connection: Connection;
   from: NeuralLayer;
   to:   NeuralLayer;
+  rowOffsets: number[];
+  rowHeights: number[];
 }
 
-function ConnectionPath({ connection, from, to }: ConnectionPathProps) {
-  const fromPt = layerCenter(from);
-  const toPt   = layerCenter(to);
+function ConnectionPath({ connection, from, to, rowOffsets, rowHeights }: ConnectionPathProps) {
+  const fromPt = layerCenter(from, rowOffsets, rowHeights);
+  const toPt   = layerCenter(to,   rowOffsets, rowHeights);
 
-  // Exit from right edge of from, enter left edge of to
-  const startX = from.gridX * (CELL_WIDTH  + CELL_GAP) + CELL_WIDTH;
+  // Exit from right edge of from, enter left edge of to (centered visual block)
+  const leftPadding = (CELL_WIDTH - VISUAL_LAYER_WIDTH) / 2;
+  const startX = from.gridX * (CELL_WIDTH + CELL_GAP) + leftPadding + VISUAL_LAYER_WIDTH;
   const startY = fromPt.y;
-  const endX   = to.gridX   * (CELL_WIDTH  + CELL_GAP);
+  const endX   = to.gridX   * (CELL_WIDTH + CELL_GAP) + leftPadding;
   const endY   = toPt.y;
 
   const d       = cubicBezierPath(startX, startY, endX, endY);
@@ -94,7 +107,7 @@ function ConnectionPath({ connection, from, to }: ConnectionPathProps) {
   );
 }
 
-export function ConnectionLayer({ connections, layers, worldW, worldH }: ConnectionLayerProps) {
+export function ConnectionLayer({ connections, layers, worldW, worldH, rowOffsets, rowHeights }: ConnectionLayerProps) {
   if (connections.length === 0) return null;
 
   return (
@@ -122,6 +135,8 @@ export function ConnectionLayer({ connections, layers, worldW, worldH }: Connect
             connection={conn}
             from={from}
             to={to}
+            rowOffsets={rowOffsets}
+            rowHeights={rowHeights}
           />
         );
       })}

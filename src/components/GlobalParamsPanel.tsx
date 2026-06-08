@@ -9,9 +9,11 @@ import { createPortal } from 'react-dom';
 import {
   X, Settings2, ChevronDown, BarChart3, FlaskConical,
   FileText, Plus, Trash2, BookOpen, Target, Activity,
+  CheckSquare, Download,
 } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
 import { GlobalParams, AnalysisConfig } from '@/types/neural';
+import { ExportDialog } from './ExportDialog';
 
 // ── Shared mini primitives ────────────────────────────────────────────────────
 
@@ -169,9 +171,12 @@ export function GlobalParamsPanel({ pipelineId, onClose }: GlobalParamsPanelProp
   const pipeline        = useCanvasStore((s) => s.pipelines[pipelineId]);
   const updatePipeline  = useCanvasStore((s) => s.updatePipeline);
   const allLayers       = useCanvasStore((s) => s.layers);
+  const selectLayer     = useCanvasStore((s) => s.selectLayer);
+  const deselectAll     = useCanvasStore((s) => s.deselectAll);
   const panelRef        = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<TabId>('training');
   const [newSectionTitle, setNewSectionTitle] = useState('');
+  const [showExport, setShowExport] = useState(false);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -211,7 +216,7 @@ export function GlobalParamsPanel({ pipelineId, onClose }: GlobalParamsPanelProp
     { id: 'analysis', label: 'Analysis',  icon: <FlaskConical size={11} /> },
   ];
 
-  return createPortal(
+  const panel = createPortal(
     <div
       ref={panelRef}
       className="fixed z-[9998] rounded-xl overflow-hidden flex flex-col animate-slide-up"
@@ -239,7 +244,20 @@ export function GlobalParamsPanel({ pipelineId, onClose }: GlobalParamsPanelProp
             {activeLayers.length} layers
           </span>
         </div>
-        <button onClick={onClose} className="ml-auto p-1 rounded hover:bg-white/5">
+        {/* Select all layers in this pipeline */}
+        <button
+          onClick={() => {
+            deselectAll();
+            pipeline.layerIds.forEach((id, i) => selectLayer(id, i > 0));
+          }}
+          className="ml-auto flex items-center gap-1 px-2 py-1 rounded text-[9px] font-mono transition-all"
+          style={{ background: `${accent}18`, border: `1px solid ${accent}44`, color: accent }}
+          title="Select all layers in this architecture"
+        >
+          <CheckSquare size={10} />
+          Select all
+        </button>
+        <button onClick={onClose} className="p-1 rounded hover:bg-white/5">
           <X size={13} color="#8888aa" />
         </button>
       </div>
@@ -480,12 +498,31 @@ export function GlobalParamsPanel({ pipelineId, onClose }: GlobalParamsPanelProp
       </div>
 
       {/* Footer hint */}
-      <div className="px-4 py-2" style={{ borderTop: '1px solid #1a1a28' }}>
+      <div className="px-4 py-2 flex items-center gap-2" style={{ borderTop: '1px solid #1a1a28' }}>
         <span className="text-[9px] font-mono" style={{ color: '#4a4a6a' }}>
           All values are embedded in the exported architecture.py
         </span>
+        <button
+          onClick={() => setShowExport(true)}
+          className="ml-auto flex items-center gap-1 px-2.5 py-1.5 rounded text-[10px] font-mono font-semibold transition-all"
+          style={{
+            background: 'linear-gradient(135deg, #6c63ff, #8b63ff)',
+            color:      '#fff',
+            boxShadow:  '0 2px 8px #6c63ff44',
+          }}
+        >
+          <Download size={10} />
+          Export
+        </button>
       </div>
     </div>,
     document.body,
+  );
+
+  return (
+    <>
+      {panel}
+      {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
+    </>
   );
 }

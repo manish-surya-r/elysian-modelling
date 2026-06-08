@@ -54,7 +54,7 @@ export function useCanvasInteraction({ containerRef }: UseCanvasInteractionOptio
     [],
   );
 
-  // ── Wheel → zoom ─────────────────────────────────────────────────────────
+  // ── Wheel / Trackpad → pan or zoom ──────────────────────────────────────
 
   useEffect(() => {
     const container = containerRef.current;
@@ -63,53 +63,86 @@ export function useCanvasInteraction({ containerRef }: UseCanvasInteractionOptio
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
 
-      const zoomDelta = e.deltaY < 0 ? 1.08 : 0.93;
-      const nextZoom  = Math.min(Math.max(zoom * zoomDelta, 0.15), 3);
+      // Ctrl key (or pinch gesture which sets ctrlKey=true) → zoom
+      if (e.ctrlKey || e.metaKey) {
+        const zoomDelta = e.deltaY < 0 ? 1.08 : 0.93;
+        const nextZoom  = Math.min(Math.max(zoom * zoomDelta, 0.15), 3);
 
-      // Zoom toward the cursor position
-      const rect = container.getBoundingClientRect();
-      const cx   = e.clientX - rect.left;
-      const cy   = e.clientY - rect.top;
+        // Zoom toward the cursor position
+        const rect = container.getBoundingClientRect();
+        const cx   = e.clientX - rect.left;
+        const cy   = e.clientY - rect.top;
 
-      const newPanX = cx - (cx - panX) * (nextZoom / zoom);
-      const newPanY = cy - (cy - panY) * (nextZoom / zoom);
+        const newPanX = cx - (cx - panX) * (nextZoom / zoom);
+        const newPanY = cy - (cy - panY) * (nextZoom / zoom);
 
-      setZoom(nextZoom);
-      setPan(newPanX, newPanY);
+        setZoom(nextZoom);
+        setPan(newPanX, newPanY);
+      } else {
+        // Two-finger swipe (or regular scroll) → pan
+        // deltaMode 0 = pixels, 1 = lines (~20px), 2 = pages (~300px)
+        const factor = e.deltaMode === 0 ? 1 : e.deltaMode === 1 ? 20 : 300;
+        setPan(panX - e.deltaX * factor, panY - e.deltaY * factor);
+      }
     };
 
     container.addEventListener('wheel', handleWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleWheel);
   }, [zoom, panX, panY, setZoom, setPan, containerRef]);
 
-  // ── Pinch → zoom (trackpad / mobile) ─────────────────────────────────────
+  // ── Touch → pinch-zoom + two-finger pan ──────────────────────────────────
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    let lastDist = 0;
+    let lastDist    = 0;
+    let lastMidX    = 0;
+    let lastMidY    = 0;
+    let touchCount  = 0;
 
     const handleTouchStart = (e: TouchEvent) => {
+      touchCount = e.touches.length;
       if (e.touches.length === 2) {
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dx = t0.clientX - t1.clientX;
+        const dy = t0.clientY - t1.clientY;
         lastDist = Math.hypot(dx, dy);
+        lastMidX = (t0.clientX + t1.clientX) / 2;
+        lastMidY = (t0.clientY + t1.clientY) / 2;
       }
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-      if (e.touches.length === 2) {
-        e.preventDefault();
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        const dist = Math.hypot(dx, dy);
-        if (lastDist > 0) {
-          const scale = dist / lastDist;
-          setZoom(zoom * scale);
-        }
-        lastDist = dist;
+      if (e.touches.length !== 2) return;
+      e.preventDefault();
+
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dx   = t0.clientX - t1.clientX;
+      const dy   = t0.clientY - t1.clientY;
+      const dist = Math.hypot(dx, dy);
+      const midX = (t0.clientX + t1.clientX) / 2;
+      const midY = (t0.clientY + t1.clientY) / 2;
+
+      if (lastDist > 0) {
+        const scale    = dist / lastDist;
+        const nextZoom = Math.min(Math.max(zoom * scale, 0.15), 3);
+
+        // Zoom toward the pinch midpoint
+        const rect = container.getBoundingClientRect();
+        const cx   = midX - rect.left;
+        const cy   = midY - rect.top;
+        const newPanX = cx - (cx - panX) * (nextZoom / zoom);
+        const newPanY = cy - (cy - panY) * (nextZoom / zoom);
+        setZoom(nextZoom);
+        setPan(newPanX + (midX - lastMidX), newPanY + (midY - lastMidY));
       }
+
+      lastDist = dist;
+      lastMidX = midX;
+      lastMidY = midY;
     };
 
     container.addEventListener('touchstart', handleTouchStart, { passive: false });
@@ -118,7 +151,7 @@ export function useCanvasInteraction({ containerRef }: UseCanvasInteractionOptio
       container.removeEventListener('touchstart', handleTouchStart);
       container.removeEventListener('touchmove',  handleTouchMove);
     };
-  }, [zoom, setZoom, containerRef]);
+  }, [zoom, panX, panY, setZoom, setPan, containerRef]);
 
   // ── Mouse drag → pan ──────────────────────────────────────────────────────
 
@@ -151,37 +184,10 @@ export function useCanvasInteraction({ containerRef }: UseCanvasInteractionOptio
 
   const handleMouseUp = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      const wasPanning = isPanning.current && hasMoved.current;
       isPanning.current = false;
       e.currentTarget.style.cursor = '';
-
-      if (wasPanning) return; // Don't trigger click if we panned
-
-      // Left-click → find/create layer and open modal
-      if (e.button === 0) {
-        const { wx, wy } = screenToWorld(e.clientX, e.clientY);
-        const { col, row } = worldToGrid(wx, wy);
-        if (col < 0 || row < 0) return;
-
-        const existing = getLayerAt(col, row);
-        const layerId  = existing?.id ?? activateLayer(col, row);
-
-        // Compute anchor position in screen space (center of cell)
-        const container  = containerRef.current;
-        const rect       = container?.getBoundingClientRect();
-        if (!rect) return;
-        const cellStep   = CELL_WIDTH + CELL_GAP;
-        const rowStep    = CELL_BASE_HEIGHT + CELL_GAP;
-        const cellLeft   = col * cellStep * zoom + panX + rect.left;
-        const cellTop    = row * rowStep  * zoom + panY + rect.top;
-        const anchorX    = cellLeft + (CELL_WIDTH  * zoom) / 2;
-        const anchorY    = cellTop  + (CELL_BASE_HEIGHT * zoom) / 2;
-
-        openModal(layerId, anchorX, anchorY);
-        deselectAll();
-      }
     },
-    [screenToWorld, worldToGrid, getLayerAt, activateLayer, openModal, deselectAll, containerRef, zoom, panX, panY],
+    [],
   );
 
   const handleMouseLeave = useCallback(() => {

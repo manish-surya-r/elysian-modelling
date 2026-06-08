@@ -50,7 +50,16 @@ export type LayerType =
 
 export type LineStyle = 'solid' | 'dashed' | 'dotted' | 'animated';
 
-export type CanvasTheme = 'dark' | 'midnight' | 'deep_space' | 'light' | 'forest' | 'ocean';
+export type CanvasTheme = 'dark' | 'midnight' | 'deep_space' | 'light' | 'forest' | 'ocean' | 'light_dark_cells';
+
+/** Role of this layer in the network architecture */
+export type LayerRole = 'input' | 'hidden' | 'output';
+
+export interface InputSpec {
+  name: string;
+  shape: string;       // e.g. "128" or "10"
+  dataType: string;    // e.g. "float32", "int32" etc.
+}
 
 // ── Neural Layer ──────────────────────────────────────────────────────────────
 
@@ -91,11 +100,17 @@ export interface NeuralLayer {
   /** User-defined label, e.g. "Encoder Layer 1" */
   label: string;
 
+  /** Layer role in the architecture (input / hidden / output) */
+  layerRole: LayerRole;
+
   /** Accent color override (hex string) — falls back to pipeline color */
   colorOverride: string | null;
 
   /** Whether this layer is selected for multi-selection */
   isSelected: boolean;
+
+  /** Inputs list for input role layers */
+  inputs?: InputSpec[];
 
   // Conv-specific
   kernelSize?: number;
@@ -110,6 +125,10 @@ export interface NeuralLayer {
   // Attention specific
   numHeads?: number;
   dModel?: number;
+
+  // Custom DAG routing
+  inputLayerId?: string | null;
+  outputLayerId?: string | null;
 }
 
 // ── Architecture Pipeline ─────────────────────────────────────────────────────
@@ -167,6 +186,46 @@ export interface AnalysisConfig {
   customSections: { title: string; content: string }[];
 }
 
+export interface FeatureEngineeringStep {
+  id: string;
+  gridX: number;
+  gridY: number;
+  isActive: boolean;
+  type: 'scaler' | 'encoder' | 'imputer' | 'selection' | 'split' | 'custom' | 'cleaning' | 'column_edit' | 'row_edit';
+  method: string;      // e.g. 'standard', 'minmax', 'onehot', 'label', 'mean', 'pca'
+  columns: string;     // e.g. 'all', 'numerical', 'categorical' or specific
+  params: Record<string, any>;
+}
+
+export interface InputVariable {
+  name: string;
+  dataType: 'float32' | 'float64' | 'int32' | 'int64' | 'categorical' | 'string' | 'bool';
+}
+
+export interface InputSetupConfig {
+  numInputs: number;
+  inputs: InputVariable[];
+  sourceFile?: string;
+}
+
+export interface MLModelConfig {
+  modelType: string;
+  task: 'classification' | 'regression' | 'clustering' | 'association';
+  hyperparams: Record<string, any>;
+  tuningEnabled?: boolean;
+  tuningStrategy?: 'grid' | 'random';
+  tuningSearchSpace?: Record<string, string>;
+}
+
+export interface EvaluationConfig {
+  validationStrategy: 'train_test_split' | 'k_fold' | 'stratified_k_fold';
+  testSize: number;
+  nSplits: number;
+  metrics: string[];
+  plots: string[];
+  outputFormat: 'csv' | 'json' | 'pickle' | 'onnx' | 'pth' | 'joblib';
+}
+
 export interface ArchitecturePipeline {
   /** Unique identifier */
   id: string;
@@ -178,7 +237,14 @@ export interface ArchitecturePipeline {
   layerIds: string[];
 
   /** Training / execution parameters */
-  globalParams: GlobalParams;
+  globalParams: GlobalParams & {
+    nnTuning?: {
+      enabled: boolean;
+      learningRateSearchSpace: string;
+      batchSizeSearchSpace: string;
+      optimizers: string[];
+    };
+  };
 
   /** Analysis / evaluation configuration */
   analysisConfig: AnalysisConfig;
@@ -188,6 +254,38 @@ export interface ArchitecturePipeline {
 
   /** Whether the global-params panel is open */
   isGlobalPanelOpen: boolean;
+
+  /** Model builder mode: PyTorch (NN) or Scikit-learn (ML) */
+  modelMode: 'nn' | 'ml';
+
+  /** Configuration for Scikit-learn models */
+  mlConfig: MLModelConfig;
+
+  /** Feature engineering steps in the 6x6 grid */
+  featureSteps: Record<string, FeatureEngineeringStep>;
+
+  /** Connections between Feature Engineering cells */
+  featureConnections?: { from: string; to: string }[];
+
+  /** Grid dimension configuration for this pipeline's modelling canvas */
+  gridSize?: { rows: number; cols: number };
+
+  /** Input setup configuration */
+  inputsConfig?: InputSetupConfig;
+
+  /** Validation and formatting configurations */
+  evaluationConfig: EvaluationConfig;
+
+  /** Dynamic stats and visualization attributes */
+  datasetStats?: DatasetStats;
+  visualizationConfig?: VisualizationConfig;
+  targetColumn?: string;
+  taskCategory?: string;
+
+  /** Simulated execution notebook properties */
+  jupyterLogs?: string[];
+  jupyterIsRunning?: boolean;
+  jupyterProgress?: number;
 }
 
 /** Export options selected by the user in ExportDialog */
@@ -366,6 +464,12 @@ export const NEURON_PRESETS = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
 
 export const DROPOUT_PRESETS = [0, 0.05, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5];
 
+export const LAYER_ROLE_OPTIONS: { value: LayerRole; label: string; color: string }[] = [
+  { value: 'input',  label: 'Input Layer',  color: '#43e97b' },
+  { value: 'hidden', label: 'Hidden Layer', color: '#6c63ff' },
+  { value: 'output', label: 'Output Layer', color: '#ff6584' },
+];
+
 export const PIPELINE_COLORS = [
   '#6c63ff', // violet
   '#ff6584', // rose
@@ -383,14 +487,17 @@ export const GRID_COLS         = 24;
 export const GRID_ROWS         = 16;
 export const CELL_WIDTH        = 140;
 export const CELL_BASE_HEIGHT  = 64;
-export const CELL_GAP          = 12;
+export const CELL_GAP          = 24; // increased from 12 to add more gap
 export const CELL_MAX_HEIGHT   = 280;
+
+export const VISUAL_LAYER_WIDTH = 106;
+export const VISUAL_LAYER_BASE_HEIGHT = 52;
+export const VISUAL_LAYER_MAX_HEIGHT = 200;
 
 /** Given a neuron count, compute the visual cell height in pixels */
 export function neuronCountToHeight(neurons: number): number {
-  // Non-linear (sqrt) scaling: 64px at 0 neurons → 280px at 4096
   const t = Math.sqrt(neurons / 4096);
-  return Math.round(CELL_BASE_HEIGHT + t * (CELL_MAX_HEIGHT - CELL_BASE_HEIGHT));
+  return Math.round(VISUAL_LAYER_BASE_HEIGHT + t * (VISUAL_LAYER_MAX_HEIGHT - VISUAL_LAYER_BASE_HEIGHT));
 }
 
 /** Default layer factory */
@@ -408,6 +515,7 @@ export function makeDefaultLayer(gridX: number, gridY: number, id: string): Neur
     weightInitialization: 'kaiming_uniform',
     weightBalancing: 'none',
     label: '',
+    layerRole: 'hidden',
     colorOverride: null,
     isSelected: false,
   };
@@ -428,6 +536,36 @@ export function makeDefaultAnalysisConfig(): AnalysisConfig {
   };
 }
 
+export function makeDefaultMLConfig(): MLModelConfig {
+  return {
+    modelType: 'random_forest',
+    task: 'classification',
+    hyperparams: {
+      n_estimators: 100,
+      max_depth: 6,
+      min_samples_split: 2,
+      random_state: 42,
+    },
+    tuningEnabled: false,
+    tuningStrategy: 'grid',
+    tuningSearchSpace: {
+      n_estimators: '[50, 100, 200]',
+      max_depth: '[4, 6, 8]'
+    }
+  };
+}
+
+export function makeDefaultEvaluationConfig(): EvaluationConfig {
+  return {
+    validationStrategy: 'train_test_split',
+    testSize: 0.2,
+    nSplits: 5,
+    metrics: ['accuracy', 'loss'],
+    plots: ['confusion_matrix', 'roc_curve', 'feature_importance'],
+    outputFormat: 'csv',
+  };
+}
+
 /** Default pipeline factory */
 export function makeDefaultPipeline(id: string, colorIndex = 0): ArchitecturePipeline {
   return {
@@ -441,10 +579,30 @@ export function makeDefaultPipeline(id: string, colorIndex = 0): ArchitecturePip
       lossFunction: 'cross_entropy',
       optimizer: 'adam',
       metrics: ['accuracy', 'loss'],
+      nnTuning: {
+        enabled: false,
+        learningRateSearchSpace: '0.0001, 0.001, 0.01',
+        batchSizeSearchSpace: '16, 32, 64',
+        optimizers: ['adam', 'adamw'],
+      }
     },
     analysisConfig: makeDefaultAnalysisConfig(),
     boundingBoxColor: PIPELINE_COLORS[colorIndex % PIPELINE_COLORS.length],
     isGlobalPanelOpen: false,
+    modelMode: 'nn',
+    mlConfig: makeDefaultMLConfig(),
+    featureSteps: {},
+    featureConnections: [],
+    gridSize: { rows: 8, cols: 8 },
+    inputsConfig: {
+      numInputs: 3,
+      inputs: [
+        { name: 'input_feature_0', dataType: 'float32' },
+        { name: 'input_feature_1', dataType: 'float32' },
+        { name: 'input_feature_2', dataType: 'categorical' }
+      ]
+    },
+    evaluationConfig: makeDefaultEvaluationConfig(),
   };
 }
 
@@ -459,8 +617,41 @@ export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
   lineColor: '#6c63ff',
   lineStyle: 'solid',
   showGrid: true,
-  gridOpacity: 0.7,
+  gridOpacity: 1.0,   // fully visible by default
   showLabels: true,
   showMiniMap: false,
   snapToGrid: false,
 };
+
+// ── Dataset Statistics & Visualizations ───────────────────────────────────────
+
+export interface DatasetColumnStats {
+  name: string;
+  dataType: string;
+  count: number;
+  nullCount: number;
+  nullPercentage: number;
+  mean?: number;
+  std?: number;
+  min?: number;
+  p25?: number;
+  p50?: number;
+  p75?: number;
+  max?: number;
+  uniqueCount?: number;
+}
+
+export interface DatasetStats {
+  rowCount: number;
+  columnCount: number;
+  columns: DatasetColumnStats[];
+  infoOutput?: string;
+}
+
+export interface VisualizationConfig {
+  plotType: 'histogram' | 'scatter' | 'heatmap' | 'boxplot' | 'bar' | 'line';
+  xAxisColumn: string;
+  yAxisColumn: string;
+  hueColumn: string;
+}
+

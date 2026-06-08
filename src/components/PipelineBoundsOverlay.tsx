@@ -16,21 +16,23 @@ import {
 
 const PAD = 16; // padding around the tightest bounding box
 
-function computeBounds(layers: NeuralLayer[]) {
+function computeBounds(layers: NeuralLayer[], rowOffsets: number[], rowHeights: number[]) {
   if (layers.length === 0) return null;
-  const cellStep = CELL_WIDTH  + CELL_GAP;
-  const rowStep  = CELL_BASE_HEIGHT + CELL_GAP;
+  const cellStep = CELL_WIDTH + CELL_GAP;
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 
   for (const l of layers) {
-    const h = l.isActive ? neuronCountToHeight(l.neurons) : CELL_BASE_HEIGHT;
-    const lx = l.gridX * cellStep;
-    const ly = l.gridY * rowStep;
+    const layerH = l.isActive ? neuronCountToHeight(l.neurons) : CELL_BASE_HEIGHT;
+    const rowOff = rowOffsets[l.gridY] ?? l.gridY * (CELL_BASE_HEIGHT + CELL_GAP);
+    const rowH   = rowHeights[l.gridY] ?? CELL_BASE_HEIGHT;
+    const lx     = l.gridX * cellStep;
+    // Y is centered within the row
+    const ly     = rowOff + Math.max(0, (rowH - layerH) / 2);
     minX = Math.min(minX, lx);
     minY = Math.min(minY, ly);
     maxX = Math.max(maxX, lx + CELL_WIDTH);
-    maxY = Math.max(maxY, ly + h);
+    maxY = Math.max(maxY, ly + layerH);
   }
   return { x: minX - PAD, y: minY - PAD, w: maxX - minX + PAD * 2, h: maxY - minY + PAD * 2 };
 }
@@ -38,9 +40,11 @@ function computeBounds(layers: NeuralLayer[]) {
 interface PipelineBoundsOverlayProps {
   worldW: number;
   worldH: number;
+  rowOffsets: number[];
+  rowHeights: number[];
 }
 
-export function PipelineBoundsOverlay({ worldW, worldH }: PipelineBoundsOverlayProps) {
+export function PipelineBoundsOverlay({ worldW, worldH, rowOffsets, rowHeights }: PipelineBoundsOverlayProps) {
   const pipelines   = useCanvasStore((s) => s.pipelines);
   const allLayers   = useCanvasStore((s) => s.layers);
   const activePipelineId = useCanvasStore((s) => s.activePipelineId);
@@ -51,10 +55,10 @@ export function PipelineBoundsOverlay({ worldW, worldH }: PipelineBoundsOverlayP
       const active = p.layerIds
         .map((id) => allLayers[id])
         .filter((l): l is NeuralLayer => !!l && l.isActive);
-      const bounds = computeBounds(active);
+      const bounds = computeBounds(active, rowOffsets, rowHeights);
       return { pipeline: p, bounds, active };
     }).filter((e) => e.bounds !== null && e.active.length >= 2);
-  }, [pipelines, allLayers]);
+  }, [pipelines, allLayers, rowOffsets, rowHeights]);
 
   if (entries.length === 0) return null;
 

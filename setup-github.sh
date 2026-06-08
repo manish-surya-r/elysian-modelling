@@ -8,7 +8,7 @@
 set -e  # exit on any error
 
 PROJECT_DIR="/Users/shambala/Claude/Projects/ZEAL Neural"
-REPO_NAME="zeal-neural"
+REPO_NAME="elysian-neural"
 GITHUB_USER="manish-surya-r"
 
 echo ""

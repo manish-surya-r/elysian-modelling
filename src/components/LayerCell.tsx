@@ -11,6 +11,9 @@ import {
   CELL_BASE_HEIGHT,
   CELL_GAP,
   neuronCountToHeight,
+  LAYER_ROLE_OPTIONS,
+  VISUAL_LAYER_WIDTH,
+  VISUAL_LAYER_BASE_HEIGHT,
 } from '@/types/neural';
 
 const ACTIVATION_COLORS: Record<string, string> = {
@@ -49,22 +52,26 @@ interface LayerCellProps {
   };
   blockColor: string;        // the actual white/light fill for the block
   zoom: number;
+  rowOffset: number;         // Y start of this row in world coordinates
+  rowHeight: number;         // total height allocated for this row
   isModalOpen: boolean;
   onOpenModal: (anchorX: number, anchorY: number) => void;
 }
 
-export function LayerCell({ layer, themeColors, blockColor, zoom, isModalOpen, onOpenModal }: LayerCellProps) {
+export function LayerCell({ layer, themeColors, blockColor, zoom, rowOffset, rowHeight, isModalOpen, onOpenModal }: LayerCellProps) {
   const ref         = useRef<HTMLDivElement>(null);
   const selectLayer = useCanvasStore((s) => s.selectLayer);
   const selectedIds = useCanvasStore((s) => s.selectedLayerIds);
   const updateLayer = useCanvasStore((s) => s.updateLayer);
   const isSelected  = selectedIds.has(layer.id);
 
-  const cellStep = CELL_WIDTH  + CELL_GAP;
-  const rowStep  = CELL_BASE_HEIGHT + CELL_GAP;
-  const x        = layer.gridX * cellStep;
-  const y        = layer.gridY * rowStep;
-  const height   = layer.isActive ? neuronCountToHeight(layer.neurons) : CELL_BASE_HEIGHT;
+  const cellStep   = CELL_WIDTH + CELL_GAP;
+  // Center horizontally within CELL_WIDTH
+  const x          = layer.gridX * cellStep + (CELL_WIDTH - VISUAL_LAYER_WIDTH) / 2;
+  const layerH     = layer.isActive ? neuronCountToHeight(layer.neurons) : VISUAL_LAYER_BASE_HEIGHT;
+  // Center the layer block vertically within its row
+  const y          = rowOffset + Math.max(0, (rowHeight - layerH) / 2);
+  const height     = layerH;
 
   const pipelineColor = useCanvasStore((s) => {
     for (const p of Object.values(s.pipelines)) {
@@ -74,9 +81,6 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, isModalOpen, o
   });
   const accentColor   = layer.colorOverride ?? pipelineColor;
   const activationHue = ACTIVATION_COLORS[layer.activationFunction] ?? '#6c63ff';
-
-  // Neuron bars: 1 bar per 32 neurons, max 16
-  const barCount = layer.isActive ? Math.min(Math.ceil(layer.neurons / 32), 16) : 0;
 
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -94,27 +98,25 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, isModalOpen, o
     return (
       <div
         ref={ref}
-        className="absolute rounded-lg cursor-pointer group transition-all duration-200"
+        className="absolute rounded-lg cursor-pointer group transition-all duration-200 flex items-center justify-center"
         style={{
           left:       x,
           top:        y,
-          width:      CELL_WIDTH,
-          height:     CELL_BASE_HEIGHT,
+          width:      VISUAL_LAYER_WIDTH,
+          height:     VISUAL_LAYER_BASE_HEIGHT,
           background: blockColor + '33',
           border:     `1px dashed ${themeColors.gridBorder}`,
           opacity:    0.55,
         }}
         onClick={handleClick}
       >
-        <div className="absolute inset-0 flex items-center justify-center gap-1">
-          <button
-            onClick={(e) => { e.stopPropagation(); updateLayer(layer.id, { isActive: true }); }}
-            className="text-[9px] font-mono px-1.5 py-0.5 rounded"
-            style={{ background: accentColor + '33', color: accentColor, border: `1px solid ${accentColor}66` }}
-          >
-            ↺ Reactivate
-          </button>
-        </div>
+        <button
+          onClick={(e) => { e.stopPropagation(); updateLayer(layer.id, { isActive: true }); }}
+          className="text-[9px] font-mono px-1 rounded transition-all hover:brightness-110"
+          style={{ background: accentColor + '22', color: accentColor, border: `1px solid ${accentColor}44` }}
+        >
+          ↺ Activate
+        </button>
       </div>
     );
   }
@@ -122,11 +124,11 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, isModalOpen, o
   return (
     <div
       ref={ref}
-      className="absolute rounded-lg cursor-pointer transition-all duration-300 overflow-hidden"
+      className="absolute rounded-lg cursor-pointer transition-all duration-300 overflow-hidden flex flex-col"
       style={{
         left:       x,
         top:        y,
-        width:      CELL_WIDTH,
+        width:      VISUAL_LAYER_WIDTH,
         height:     height,
         background: blockColor,
         border:     `2px solid ${isModalOpen || isSelected ? accentColor : themeColors.gridBorder}`,
@@ -140,13 +142,13 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, isModalOpen, o
       {/* Colorful top accent strip */}
       <div
         className="absolute top-0 left-0 right-0"
-        style={{ height: 4, background: `linear-gradient(90deg, ${accentColor}, ${activationHue})` }}
+        style={{ height: 3, background: `linear-gradient(90deg, ${accentColor}, ${activationHue})` }}
       />
 
       {/* Header */}
-      <div className="flex items-center justify-between px-2.5 pt-[7px] pb-1">
+      <div className="flex items-center justify-between px-2 pt-[6px] pb-0.5">
         <span
-          className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded"
+          className="text-[9px] font-mono font-bold px-1 py-0.2 rounded"
           style={{
             background: accentColor + '18',
             color:      accentColor,
@@ -155,48 +157,127 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, isModalOpen, o
         >
           {LAYER_TYPE_ICONS[layer.layerType] ?? 'FC'}
         </span>
-        <span className="text-[12px] font-mono font-bold" style={{ color: themeColors.cellText }}>
+        {/* Role badge */}
+        {(() => {
+          const roleOpt = LAYER_ROLE_OPTIONS.find((r) => r.value === layer.layerRole);
+          return roleOpt ? (
+            <span
+              className="text-[8px] font-mono font-bold px-1 rounded uppercase tracking-wide"
+              style={{
+                background: roleOpt.color + '22',
+                color:      roleOpt.color,
+                border:     `1px solid ${roleOpt.color}44`,
+              }}
+            >
+              {roleOpt.value === 'input' ? 'IN' : roleOpt.value === 'output' ? 'OUT' : null}
+            </span>
+          ) : null;
+        })()}
+        <span className="text-[10px] font-mono font-bold" style={{ color: themeColors.cellText }}>
           {layer.neurons}
         </span>
       </div>
 
       {/* Label */}
       {layer.label && (
-        <div className="px-2.5 text-[10px] font-sans truncate" style={{ color: themeColors.cellSubtext }}>
+        <div className="px-2 text-[8px] font-sans truncate mb-0.5" style={{ color: themeColors.cellSubtext }}>
           {layer.label}
         </div>
       )}
 
-      {/* Neuron bars — colored for visual depth */}
-      <div className="flex flex-col gap-[2px] px-2.5 py-1 flex-1">
-        {Array.from({ length: barCount }, (_, i) => {
-          const t = barCount > 1 ? i / (barCount - 1) : 0.5;
-          const w = 55 + t * 40;
-          return (
-            <div
-              key={i}
-              className="rounded-full"
-              style={{
-                height:     3,
-                width:      `${w}%`,
-                background: `linear-gradient(90deg, ${accentColor}cc, ${activationHue}88)`,
-                opacity:    0.5 + t * 0.45,
-              }}
-            />
-          );
-        })}
+      {/* Informative Parameter Grid */}
+      <div className="flex flex-col gap-0.5 px-2 py-1 flex-1 justify-center text-[8px] font-mono leading-normal" style={{ color: themeColors.cellSubtext }}>
+        {layer.layerRole === 'input' && layer.inputs && layer.inputs.length > 0 ? (
+          <div className="space-y-0.5">
+            <div className="flex justify-between border-b border-dashed border-white/5 pb-0.5">
+              <span>inputs</span>
+              <span className="font-bold" style={{ color: themeColors.cellText }}>{layer.inputs.length}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>shape</span>
+              <span className="truncate max-w-[45px] font-semibold" style={{ color: themeColors.cellText }}>[{layer.inputs[0].shape}]</span>
+            </div>
+            <div className="flex justify-between">
+              <span>type</span>
+              <span className="font-semibold" style={{ color: themeColors.cellText }}>{layer.inputs[0].dataType}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-0.5">
+            {/* Input & Output */}
+            <div className="flex justify-between border-b border-dashed border-white/5 pb-0.5">
+              <span>in_feat</span>
+              <span style={{ color: themeColors.cellText }}>
+                {layer.inputFeatures ?? 'auto'}
+              </span>
+            </div>
+            {/* Custom info depending on type */}
+            {layer.layerType === 'linear' && (
+              <>
+                <div className="flex justify-between">
+                  <span>weight</span>
+                  <span className="truncate max-w-[42px]" title={layer.weightInitialization}>{layer.weightInitialization.split('_')[0]}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>norm</span>
+                  <span>{layer.weightBalancing === 'none' ? 'none' : layer.weightBalancing.split('_')[0]}</span>
+                </div>
+              </>
+            )}
+            {(layer.layerType === 'conv1d' || layer.layerType === 'conv2d') && (
+              <>
+                <div className="flex justify-between">
+                  <span>kernel</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.kernelSize ?? 3}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>stride</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.stride ?? 1}</span>
+                </div>
+              </>
+            )}
+            {(layer.layerType === 'lstm' || layer.layerType === 'gru') && (
+              <>
+                <div className="flex justify-between">
+                  <span>layers</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.numLayers ?? 1}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>bidir</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.bidirectional ? 'yes' : 'no'}</span>
+                </div>
+              </>
+            )}
+            {layer.layerType === 'attention' && (
+              <>
+                <div className="flex justify-between">
+                  <span>heads</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.numHeads ?? 8}</span>
+                </div>
+              </>
+            )}
+            {layer.layerType === 'transformer' && (
+              <>
+                <div className="flex justify-between">
+                  <span>heads</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.numHeads ?? 8}</span>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Footer: activation + dropout */}
       <div
-        className="absolute bottom-0 left-0 right-0 flex items-center justify-between px-2.5 py-1"
-        style={{ borderTop: `1px solid ${themeColors.gridBorder}44`, background: blockColor + 'ee' }}
+        className="flex items-center justify-between px-2 py-0.5 mt-auto"
+        style={{ borderTop: `1px solid ${themeColors.gridBorder}22`, background: blockColor + 'ee' }}
       >
-        <span className="text-[9px] font-mono font-semibold uppercase tracking-wide" style={{ color: activationHue }}>
+        <span className="text-[8px] font-mono font-semibold uppercase tracking-wide" style={{ color: activationHue }}>
           {layer.activationFunction === 'none' ? 'linear' : layer.activationFunction.replace('_', ' ')}
         </span>
         {layer.dropout > 0 && (
-          <span className="text-[9px] font-mono" style={{ color: themeColors.cellSubtext }}>
+          <span className="text-[8px] font-mono" style={{ color: themeColors.cellSubtext }}>
             d={layer.dropout}
           </span>
         )}
