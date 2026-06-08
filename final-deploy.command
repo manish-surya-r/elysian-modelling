@@ -6,9 +6,9 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo "  Elysian [neural] — Final Deploy to GitHub Pages"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-# Restore to the URL GitHub Desktop actually used (manish-surya, no -r)
+# Restore to the URL GitHub Desktop actually used (manish-surya-r)
 echo "▶ Setting correct remote URL..."
-git remote set-url origin https://github.com/manish-surya/elysian-neural.git
+git remote set-url origin https://github.com/manish-surya-r/elysian-neural.git
 echo "✓ Remote: $(git remote get-url origin)"
 
 # Clear the gh-pages cache so it re-clones fresh
@@ -24,7 +24,7 @@ echo ""
 if [ $EXIT_CODE -eq 0 ]; then
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo "  ✅  Deploy complete!"
-  echo "  Live in ~60s: https://manish-surya.github.io/elysian-neural/"
+  echo "  Live in ~60s: https://manish-surya-r.github.io/elysian-neural/"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 else
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
