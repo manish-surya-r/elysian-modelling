@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — SVG Pipeline Bounding Box Overlays
+// Elysian [modelling] — SVG Pipeline Bounding Box Overlays
 // Draws a labelled rounded rect around each pipeline's active layers
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -12,7 +12,7 @@ import {
   neuronCountToHeight,
   NeuralLayer,
   ArchitecturePipeline,
-} from '@/types/neural';
+} from '@/types/modelling';
 
 const PAD = 16; // padding around the tightest bounding box
 

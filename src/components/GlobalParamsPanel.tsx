@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Architecture Panel
+// Elysian [modelling] — Architecture Panel
 // Full configuration: training params + metrics + result analysis + export opts
 // Opens when user clicks a pipeline tab on the canvas or bottom bar
 // ─────────────────────────────────────────────────────────────────────────────
@@ -12,7 +12,7 @@ import {
   CheckSquare, Download,
 } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
-import { GlobalParams, AnalysisConfig } from '@/types/neural';
+import { GlobalParams, AnalysisConfig } from '@/types/modelling';
 import { ExportDialog } from './ExportDialog';
 
 // ── Shared mini primitives ────────────────────────────────────────────────────

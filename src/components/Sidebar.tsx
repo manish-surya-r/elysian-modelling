@@ -1,11 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian Neural — Stage 1: Input Setup
+// Elysian Modelling — Stage 1: Input Setup
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useRef, useState } from 'react';
 import { Database, FileCode, Upload, Trash2, Cpu, Sparkles, Check, Layers, Zap, Eye, BarChart } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
-import { InputVariable, makeDefaultLayer } from '@/types/neural';
+import { InputVariable, makeDefaultLayer } from '@/types/modelling';
 import { nanoid } from 'nanoid';
 
 export function Sidebar() {

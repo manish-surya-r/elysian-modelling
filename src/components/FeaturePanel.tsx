@@ -1,11 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian Neural — Stage 2: Feature Engineering Components
+// Elysian Modelling — Stage 2: Feature Engineering Components
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useState } from 'react';
 import { useCanvasStore } from '@/store/canvasStore';
 import { selectThemeColors } from '@/store/canvasStore';
-import { FeatureEngineeringStep } from '@/types/neural';
+import { FeatureEngineeringStep } from '@/types/modelling';
 import { Sparkles, Trash2, X, Plus } from 'lucide-react';
 
 const TRANSFORM_TYPES = [

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Rubber-Band Multi-Select Hook
+// Elysian [modelling] — Rubber-Band Multi-Select Hook
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useRef, useState, useCallback } from 'react';
@@ -10,7 +10,7 @@ import {
   CELL_GAP,
   neuronCountToHeight,
   NeuralLayer,
-} from '@/types/neural';
+} from '@/types/modelling';
 
 export interface SelectionRect {
   x: number;

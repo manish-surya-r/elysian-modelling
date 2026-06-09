@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Python End-to-End Pipeline Code Generator
+// Elysian [modelling] — Python End-to-End Pipeline Code Generator
 // Generates a structured Python script containing Feature_engineering,
 // Modelling, and Evaluation classes based on workspace configurations.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -14,7 +14,7 @@ import {
   ActivationFunction,
   WeightInitialization,
   WeightBalancing,
-} from '@/types/neural';
+} from '@/types/modelling';
 
 const ind = (n: number) => '    '.repeat(n);
 const nl = '\n';
@@ -777,7 +777,7 @@ export function generateFullExport(
   // 1. Script Title Comments
   sections.push([
     `# ${'═'.repeat(70)}`,
-    `# Elysian Neural — Generated End-to-End Pipeline`,
+    `# Elysian Modelling — Generated End-to-End Pipeline`,
     `# Date      : ${timestamp}`,
     `# Pipeline  : ${firstPipeline.name}`,
     `# Model Mode: ${firstPipeline.modelMode.toUpperCase()}`,

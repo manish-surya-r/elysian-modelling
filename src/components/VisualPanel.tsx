@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian Neural — Stage 3: Data Visualization Panel
+// Elysian Modelling — Stage 3: Data Visualization Panel
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React from 'react';

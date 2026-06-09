@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Individual Layer Cell (active node on the canvas)
+// Elysian [modelling] — Individual Layer Cell (active node on the canvas)
 // White/light block on dark canvas, colorful accent strip at top
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -14,7 +14,7 @@ import {
   LAYER_ROLE_OPTIONS,
   VISUAL_LAYER_WIDTH,
   VISUAL_LAYER_BASE_HEIGHT,
-} from '@/types/neural';
+} from '@/types/modelling';
 
 const ACTIVATION_COLORS: Record<string, string> = {
   relu:       '#6c63ff',

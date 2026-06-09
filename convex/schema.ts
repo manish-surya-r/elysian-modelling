@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Convex Schema
+// Elysian [modelling] — Convex Schema
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { defineSchema, defineTable } from 'convex/server';

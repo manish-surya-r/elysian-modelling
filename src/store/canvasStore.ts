@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Global Zustand Store
+// Elysian [modelling] — Global Zustand Store
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { create } from 'zustand';
@@ -27,7 +27,7 @@ import {
   EvaluationConfig,
   InputSetupConfig,
   InputVariable,
-} from '@/types/neural';
+} from '@/types/modelling';
 
 // ── State shape ───────────────────────────────────────────────────────────────
 

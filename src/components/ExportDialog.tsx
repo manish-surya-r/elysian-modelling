@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Export Dialog
+// Elysian [modelling] — Export Dialog
 // User picks what to include, types a filename, downloads to their machine
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -7,7 +7,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Download, FileCode, FileText, BarChart3, Settings, Zap, Check, FolderOpen } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
-import { ExportOptions } from '@/types/neural';
+import { ExportOptions } from '@/types/modelling';
 import { generateFullExport } from '@/utils/codeGenerator';
 
 interface ExportDialogProps {

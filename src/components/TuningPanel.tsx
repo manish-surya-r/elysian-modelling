@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian Neural — Stage 5: Hyperparameter Tuning Panel
+// Elysian Modelling — Stage 5: Hyperparameter Tuning Panel
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React from 'react';

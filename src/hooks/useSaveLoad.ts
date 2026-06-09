@@ -1,11 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Save / Load Hook (Convex integration)
+// Elysian [modelling] — Save / Load Hook (Convex integration)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useRef } from 'react';
 import { nanoid } from 'nanoid';
 import { useCanvasStore } from '@/store/canvasStore';
-import { DEFAULT_CANVAS_SETTINGS } from '@/types/neural';
+import { DEFAULT_CANVAS_SETTINGS } from '@/types/modelling';
 
 // Debounce delay for auto-save (ms)
 const AUTO_SAVE_DELAY = 2000;
@@ -44,7 +44,7 @@ export function useSaveLoad() {
   const saveToLocalStorage = useCallback((slug: string, title: string) => {
     const data = serialise();
     try {
-      localStorage.setItem(`elysian-neural:${slug}`, JSON.stringify({ ...data, title, updatedAt: new Date().toISOString() }));
+      localStorage.setItem(`elysian-modelling:${slug}`, JSON.stringify({ ...data, title, updatedAt: new Date().toISOString() }));
     } catch {
       // Quota exceeded — silently ignore
     }
@@ -53,9 +53,13 @@ export function useSaveLoad() {
 
   const loadFromLocalStorage = useCallback((slug: string): boolean => {
     try {
-      let raw = localStorage.getItem(`elysian-neural:${slug}`);
+      let raw = localStorage.getItem(`elysian-modelling:${slug}`);
       if (!raw) {
         // Fallback for backwards compatibility with older saves
+        raw = localStorage.getItem(`elysian-neural:${slug}`);
+      }
+      if (!raw) {
+        // Fallback for backwards compatibility with oldest saves
         raw = localStorage.getItem(`zeal-neural:${slug}`);
       }
       if (!raw) return false;

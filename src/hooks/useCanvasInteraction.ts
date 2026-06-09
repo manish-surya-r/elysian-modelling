@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Canvas Pan / Zoom / Click Interaction Hook
+// Elysian [modelling] — Canvas Pan / Zoom / Click Interaction Hook
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useRef, useCallback, useEffect } from 'react';
 import { useCanvasStore } from '@/store/canvasStore';
-import { CELL_WIDTH, CELL_BASE_HEIGHT, CELL_GAP } from '@/types/neural';
+import { CELL_WIDTH, CELL_BASE_HEIGHT, CELL_GAP } from '@/types/modelling';
 
 export interface UseCanvasInteractionOptions {
   containerRef: React.RefObject<HTMLDivElement>;

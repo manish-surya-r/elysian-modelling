@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Convex Mutations & Queries
+// Elysian [modelling] — Convex Mutations & Queries
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { mutation, query } from './_generated/server';

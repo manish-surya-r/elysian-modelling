@@ -7,7 +7,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Elysian [neural] brand palette
+        // Elysian [modelling] brand palette
         elysian: {
           bg:       '#0a0a0f',
           surface:  '#12121a',

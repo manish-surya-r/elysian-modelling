@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Layer Configuration Modal (Popover)
+// Elysian [modelling] — Layer Configuration Modal (Popover)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
@@ -24,7 +24,7 @@ import {
   LayerRole,
   neuronCountToHeight,
   CELL_BASE_HEIGHT,
-} from '@/types/neural';
+} from '@/types/modelling';
 
 // ── Shared styled primitives ──────────────────────────────────────────────────
 

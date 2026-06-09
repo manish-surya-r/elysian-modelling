@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — Top Control Bar
+// Elysian [modelling] — Top Control Bar
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useState, useRef, useEffect } from 'react';
@@ -10,7 +10,7 @@ import {
   Palette
 } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
-import { CanvasTheme, LineStyle } from '@/types/neural';
+import { CanvasTheme, LineStyle } from '@/types/modelling';
 
 // ── Small shared primitives ───────────────────────────────────────────────────
 
@@ -450,7 +450,7 @@ export function TopBar() {
               ELYSIAN
             </span>
             <span style={{ fontFamily: '"Gungsuh", "GungsuhChe", Batang, serif', fontSize: '10.4px', color: '#6c63ff', marginLeft: '2px', fontWeight: 'bold' }}>
-              [neural]
+              [modelling]
             </span>
           </div>
         </div>

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian [neural] — SVG Connection Lines Between Layers
+// Elysian [modelling] — SVG Connection Lines Between Layers
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useMemo } from 'react';
@@ -11,7 +11,7 @@ import {
   CELL_GAP,
   VISUAL_LAYER_WIDTH,
   neuronCountToHeight,
-} from '@/types/neural';
+} from '@/types/modelling';
 
 interface ConnectionLayerProps {
   connections: Connection[];

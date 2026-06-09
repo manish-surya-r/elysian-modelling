@@ -1,4 +1,4 @@
-// Elysian Neural — Stage 7: Model Complete Stage
+// Elysian Modelling — Stage 7: Model Complete Stage
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useState } from 'react';

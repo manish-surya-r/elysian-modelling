@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian Neural — Main Canvas & Modelling Workspace
+// Elysian Modelling — Main Canvas & Modelling Workspace
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useRef, useMemo, useCallback, useState, useEffect } from 'react';
@@ -18,7 +18,7 @@ import {
   NeuralLayer,
   Connection,
   neuronCountToHeight,
-} from '@/types/neural';
+} from '@/types/modelling';
 import { LayerCell }             from './LayerCell';
 import { LayerModal }            from './LayerModal';
 import { ConnectionLayer }       from './ConnectionLayer';
