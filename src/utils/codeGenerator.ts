@@ -104,7 +104,7 @@ function lossCode(fn: string): string {
 function generateFeatureEngineeringClass(steps: Record<string, FeatureEngineeringStep>): string {
   const activeSteps = Object.values(steps)
     .filter((s) => s.isActive)
-    .sort((a, b) => (a.gridY * 6 + a.gridX) - (b.gridY * 6 + b.gridX));
+    .sort((a, b) => (a.gridX * 100 + a.gridY) - (b.gridX * 100 + b.gridY));
 
   const code: string[] = [];
   code.push('class Feature_engineering:');
@@ -140,18 +140,9 @@ function generateFeatureEngineeringClass(steps: Record<string, FeatureEngineerin
       } else if (step.type === 'split') {
         const criteria = step.params?.splitCriteria || 'numerical';
         code.push(`${ind(2)}self.transforms.push(('split_${idx}', { 'method': '${step.method}', 'columns': '${step.columns}', 'criteria': '${criteria}' }))`);
-      } else if (step.type === 'custom') {
-        if (step.method === 'LogTransform') {
-          code.push(`${ind(2)}from sklearn.preprocessing import FunctionTransformer`);
-          code.push(`${ind(2)}self.transforms.push(('custom_${idx}', FunctionTransformer(np.log1p)))`);
-        } else if (step.method === 'PolynomialFeatures') {
-          code.push(`${ind(2)}from sklearn.preprocessing import PolynomialFeatures`);
-          code.push(`${ind(2)}self.transforms.push(('custom_${idx}', PolynomialFeatures(degree=2)))`);
-        } else {
-          code.push(`${ind(2)}# Custom logic for ${step.method}`);
-        }
       } else {
-        code.push(`${ind(2)}# Custom logic here`);
+        // Fallback for new custom types (aggregation, cleaning, transformation, separation, column_edit, row_edit)
+        code.push(`${ind(2)}self.transforms.push(('custom_${idx}', { 'method': '${step.method}', 'columns': '${step.columns}', 'params': ${JSON.stringify(step.params || {})} }))`);
       }
     });
   }
@@ -160,7 +151,7 @@ function generateFeatureEngineeringClass(steps: Record<string, FeatureEngineerin
   code.push(`${ind(1)}def fit(self, X, y=None):`);
   code.push(`${ind(2)}X_temp = X.copy() if hasattr(X, 'copy') else np.array(X)`);
   code.push(`${ind(2)}for name, trans in self.transforms:`);
-  code.push(`${ind(3)}if 'split' in name:`);
+  code.push(`${ind(3)}if 'split' in name or isinstance(trans, dict):`);
   code.push(`${ind(4)}continue`);
   code.push(`${ind(3)}if 'label' in name:`);
   code.push(`${ind(4)}trans.fit(X_temp)`);
@@ -211,6 +202,22 @@ function generateFeatureEngineeringClass(steps: Record<string, FeatureEngineerin
   code.push(`${ind(5)}else:`);
   code.push(`${ind(6)}self.splits[f"{name}_numeric"] = X_temp`);
   code.push(`${ind(6)}self.splits[f"{name}_categorical"] = np.array([])`);
+  code.push(`${ind(4)}continue`);
+  code.push(`${ind(3)}elif isinstance(trans, dict):`);
+  code.push(`${ind(4)}# Custom logic for dictionary-based steps`);
+  code.push(`${ind(4)}method = trans.get('method')`);
+  code.push(`${ind(4)}cols = trans.get('columns')`);
+  code.push(`${ind(4)}params = trans.get('params', {})`);
+  code.push(`${ind(4)}if isinstance(X_temp, pd.DataFrame):`);
+  code.push(`${ind(5)}if method == 'GroupBy':`);
+  code.push(`${ind(6)}agg_func = params.get('strategy', 'mean')`);
+  code.push(`${ind(6)}try: X_temp = X_temp.groupby(cols).agg(agg_func)`);
+  code.push(`${ind(6)}except: pass`);
+  code.push(`${ind(5)}elif method == 'Drop Null Rows':`);
+  code.push(`${ind(6)}X_temp = X_temp.dropna(subset=[cols] if cols != 'all' else None)`);
+  code.push(`${ind(5)}elif method == 'Filter Rows':`);
+  code.push(`${ind(6)}try: X_temp = X_temp.query(params.get('filterCondition', ''))`);
+  code.push(`${ind(6)}except: pass`);
   code.push(`${ind(4)}continue`);
   code.push(`${ind(3)}if 'label' in name:`);
   code.push(`${ind(4)}if X_temp.ndim > 1:`);
@@ -278,6 +285,27 @@ function generatePyTorchModelCode(
         if (act) code.push(`${ind(3)}${act},`);
         code.push(`${ind(2)})`);
         code.push(`${ind(2)}self.layers.append(block)`);
+        break;
+      }
+      case 'pool2d': {
+        code.push(`${ind(2)}# Pooling Layer ${i + 1}`);
+        const pType = layer.poolType === 'avg' ? 'AvgPool2d' : 'MaxPool2d';
+        code.push(`${ind(2)}self.layers.append(nn.${pType}(kernel_size=${layer.kernelSize ?? 2}, stride=${layer.stride ?? 2}, padding=${layer.padding ?? 0}))`);
+        break;
+      }
+      case 'batchnorm2d': {
+        code.push(`${ind(2)}# BatchNorm2d Layer ${i + 1}`);
+        code.push(`${ind(2)}self.layers.append(nn.BatchNorm2d(num_features=${layerOut}))`);
+        break;
+      }
+      case 'dropout2d': {
+        code.push(`${ind(2)}# Dropout2d Layer ${i + 1}`);
+        code.push(`${ind(2)}self.layers.append(nn.Dropout2d(p=${layer.dropout ?? 0.2}))`);
+        break;
+      }
+      case 'flatten': {
+        code.push(`${ind(2)}# Flatten Layer ${i + 1}`);
+        code.push(`${ind(2)}self.layers.append(nn.Flatten(start_dim=${layer.startDim ?? 1}, end_dim=${layer.endDim ?? -1}))`);
         break;
       }
       case 'lstm':

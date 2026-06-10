@@ -1,401 +1,414 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian Modelling — Stage 3: Data Visualization Panel
+// Elysian Modelling — Stage 3: Dashboard Visualization Studio
 // ─────────────────────────────────────────────────────────────────────────────
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useCanvasStore } from '@/store/canvasStore';
-import { Eye, BarChart2, RefreshCw } from 'lucide-react';
+import { selectThemeColors } from '@/store/canvasStore';
+import { Eye, Plus, Trash2, LayoutGrid, Info } from 'lucide-react';
+import { nanoid } from 'nanoid';
+
+interface DashboardChart {
+  id: string;
+  type: 'histogram' | 'scatter' | 'heatmap' | 'boxplot' | 'bar' | 'line' | 'pie' | 'violin' | 'pair';
+  xAxis: string;
+  yAxis: string;
+  title: string;
+}
+
+const PLOT_TYPES = [
+  { value: 'histogram', label: 'Histogram Distribution' },
+  { value: 'scatter', label: 'Scatter Plot' },
+  { value: 'heatmap', label: 'Correlation Heatmap' },
+  { value: 'boxplot', label: 'Box Plot Outliers' },
+  { value: 'bar', label: 'Bar Chart Comparison' },
+  { value: 'line', label: 'Line Plot Progression' },
+  { value: 'pie', label: 'Pie Chart Composition' },
+  { value: 'violin', label: 'Violin Density' },
+  { value: 'pair', label: 'Pair Plot Grid' }
+];
 
 export function VisualPanel() {
   const activePipelineId = useCanvasStore((s) => s.activePipelineId);
   const activePipeline = useCanvasStore((s) => s.activePipelineId ? s.pipelines[s.activePipelineId] : null);
   const updateVisualConfig = useCanvasStore((s) => s.updatePipelineVisualConfig);
+  const theme = useCanvasStore((s) => s.canvasSettings.theme);
+  const colors = selectThemeColors(theme);
+  const isDark = !(theme === 'light' || theme === 'light_dark_cells');
+
+  // Local state for the chart creator
+  const [plotType, setPlotType] = useState<DashboardChart['type']>('histogram');
+  const [xAxis, setXAxis] = useState('');
+  const [yAxis, setYAxis] = useState('');
+  const [customTitle, setCustomTitle] = useState('');
 
   if (!activePipeline) {
     return (
-      <div className="w-72 shrink-0 h-full flex flex-col items-center justify-center p-4" style={{ background: '#12121a', borderRight: '1px solid #1a1a28' }}>
-        <span className="text-xs font-mono text-[#4a4a6a]">Select a pipeline first</span>
+      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center" style={{ background: colors.bg }}>
+        <span className="text-sm font-mono text-gray-500">Select or create a pipeline first</span>
       </div>
     );
   }
 
   const inputsConfig = activePipeline.inputsConfig ?? { numInputs: 0, inputs: [] };
   const columnsList = inputsConfig.inputs.map(i => i.name);
-  
-  const config = activePipeline.visualizationConfig ?? {
-    plotType: 'histogram',
-    xAxisColumn: columnsList[0] ?? '',
-    yAxisColumn: columnsList[1] ?? '',
-    hueColumn: '',
-  };
 
-  const xName = config.xAxisColumn || 'X-Axis';
-  const yName = config.yAxisColumn || 'Y-Axis';
+  // Load existing dashboard charts from pipeline config (with fallback)
+  const config = (activePipeline.visualizationConfig as any) ?? {};
+  const charts: DashboardChart[] = config.charts ?? [];
 
-  const setConfig = (patch: any) => {
+  const handleAddChart = () => {
+    const xName = xAxis || columnsList[0] || 'Feature_X';
+    const yName = yAxis || columnsList[1] || 'Feature_Y';
+    const defaultTitle = `${plotType.toUpperCase()} of ${xName}${['scatter', 'line', 'violin', 'boxplot'].includes(plotType) ? ` vs ${yName}` : ''}`;
+
+    const newChart: DashboardChart = {
+      id: nanoid(8),
+      type: plotType,
+      xAxis: xName,
+      yAxis: yName,
+      title: customTitle.trim() || defaultTitle
+    };
+
     if (activePipelineId) {
-      updateVisualConfig(activePipelineId, patch);
+      updateVisualConfig(activePipelineId, {
+        charts: [...charts, newChart]
+      });
+      setCustomTitle('');
     }
   };
 
-  // ── SVG Render helpers for Plots ───────────────────────────────────────────
-  const renderPlot = () => {
-    const type = config.plotType;
-    const hueName = config.hueColumn;
-
-    // Color definitions
-    const accentColor = activePipeline.boundingBoxColor;
-    const secondaryColor = '#ce93d8';
-    const gridColor = '#1e1e2f';
-
-    if (type === 'histogram') {
-      // 8 Bins
-      const heights = [30, 50, 90, 140, 110, 70, 40, 20];
-      return (
-        <svg className="w-full h-48 bg-[#0a0a15] rounded-xl border border-[#2a2a3d] p-4 font-mono text-[8px] text-[#8888aa]">
-          {/* Grid lines */}
-          <line x1="20" y1="20" x2="20" y2="150" stroke={gridColor} />
-          <line x1="20" y1="150" x2="240" y2="150" stroke={gridColor} />
-          <line x1="20" y1="85" x2="240" y2="85" stroke={gridColor} strokeDasharray="2" />
-          
-          {/* Bars */}
-          {heights.map((h, i) => {
-            const x = 30 + i * 25;
-            const y = 150 - h;
-            return (
-              <g key={i}>
-                <rect
-                  x={x}
-                  y={y}
-                  width="18"
-                  height={h}
-                  fill={hueName ? (i % 2 === 0 ? accentColor : secondaryColor) : accentColor}
-                  opacity="0.8"
-                  rx="2"
-                  className="transition-all hover:opacity-100 cursor-pointer"
-                />
-                <text x={x + 9} y={y - 4} textAnchor="middle" fill="#e2e2f0">{h}</text>
-              </g>
-            );
-          })}
-          {/* Axis Labels */}
-          <text x="130" y="172" textAnchor="middle" className="font-bold fill-[#8888aa]">{xName}</text>
-          <text x="-85" y="12" textAnchor="middle" transform="rotate(-90)" className="font-bold fill-[#8888aa]">Frequency</text>
-        </svg>
-      );
+  const handleRemoveChart = (id: string) => {
+    if (activePipelineId) {
+      updateVisualConfig(activePipelineId, {
+        charts: charts.filter(c => c.id !== id)
+      });
     }
+  };
 
-    if (type === 'scatter') {
-      // Deterministic Points
-      const points = [
-        { x: 50, y: 120, class: 0 }, { x: 70, y: 90, class: 0 }, { x: 90, y: 110, class: 0 },
-        { x: 120, y: 60, class: 1 }, { x: 140, y: 40, class: 1 }, { x: 160, y: 70, class: 1 },
-        { x: 180, y: 30, class: 1 }, { x: 80, y: 80, class: 0 }, { x: 110, y: 85, class: 0 },
-        { x: 190, y: 55, class: 1 }, { x: 150, y: 95, class: 0 }, { x: 210, y: 25, class: 1 }
-      ];
-      return (
-        <svg className="w-full h-48 bg-[#0a0a15] rounded-xl border border-[#2a2a3d] p-4 font-mono text-[8px] text-[#8888aa]">
-          {/* Axes */}
-          <line x1="20" y1="20" x2="20" y2="150" stroke={gridColor} />
-          <line x1="20" y1="150" x2="240" y2="150" stroke={gridColor} />
-          
-          {/* Points */}
-          {points.map((p, i) => (
-            <circle
-              key={i}
-              cx={25 + p.x}
-              cy={10 + p.y}
-              r={p.class === 0 ? 5 : 6}
-              fill={hueName ? (p.class === 0 ? accentColor : secondaryColor) : accentColor}
-              opacity="0.85"
-              className="transition-all hover:scale-125 cursor-pointer"
-            />
-          ))}
-          {/* Axis Labels */}
-          <text x="130" y="172" textAnchor="middle" className="font-bold fill-[#8888aa]">{xName}</text>
-          <text x="-85" y="12" textAnchor="middle" transform="rotate(-90)" className="font-bold fill-[#8888aa]">{yName}</text>
-        </svg>
-      );
-    }
+  // ── Render Specific SVGs for the 9 Plot Types ──────────────────────────────
+  const renderSVGChart = (chart: DashboardChart) => {
+    const accent = activePipeline.boundingBoxColor || '#a855f7';
+    const fillLight = `${accent}33`;
+    const lineStroke = isDark ? '#2e2e42' : '#e5e7eb';
 
-    if (type === 'heatmap') {
-      // Correlation Grid (using inputs size or max 4)
-      const gridSize = Math.min(4, columnsList.length || 3);
-      const displayCols = columnsList.slice(0, gridSize);
-      if (displayCols.length < 3) {
-        displayCols.push('feat_0', 'feat_1', 'feat_2');
-      }
-      
-      const corrMat = [
-        [1.0, 0.62, -0.41],
-        [0.62, 1.0, 0.15],
-        [-0.41, 0.15, 1.0]
-      ];
-
-      return (
-        <svg className="w-full h-48 bg-[#0a0a15] rounded-xl border border-[#2a2a3d] p-4 font-mono text-[8px] text-[#8888aa]">
-          {displayCols.map((colX, i) => (
-            displayCols.map((colY, j) => {
-              const val = corrMat[i % 3][j % 3];
-              // map -1 to 1 into color intensity
-              const fill = val > 0 ? `rgba(108, 99, 255, ${val})` : `rgba(255, 101, 132, ${Math.abs(val)})`;
-              const px = 60 + i * 45;
-              const py = 20 + j * 35;
-              return (
-                <g key={`${i}-${j}`}>
+    switch (chart.type) {
+      case 'histogram':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-2 text-[6px] font-mono text-gray-400">
+            <line x1="15" y1="10" x2="15" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <line x1="15" y1="90" x2="140" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <rect x="25" y="50" width="12" height="40" fill={accent} opacity="0.8" rx="1" />
+            <rect x="42" y="30" width="12" height="60" fill={accent} opacity="0.8" rx="1" />
+            <rect x="59" y="15" width="12" height="75" fill={accent} opacity="0.8" rx="1" />
+            <rect x="76" y="40" width="12" height="50" fill={accent} opacity="0.8" rx="1" />
+            <rect x="93" y="65" width="12" height="25" fill={accent} opacity="0.8" rx="1" />
+            <rect x="110" y="75" width="12" height="15" fill={accent} opacity="0.8" rx="1" />
+            <text x="75" y="100" textAnchor="middle" fill="currentColor">{chart.xAxis}</text>
+          </svg>
+        );
+      case 'scatter':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-2 text-[6px] font-mono text-gray-400">
+            <line x1="15" y1="10" x2="15" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <line x1="15" y1="90" x2="140" y2="90" stroke={lineStroke} strokeWidth="1" />
+            {/* Deterministic points scatter */}
+            {[
+              { x: 30, y: 70 }, { x: 45, y: 55 }, { x: 50, y: 75 },
+              { x: 70, y: 40 }, { x: 85, y: 30 }, { x: 95, y: 50 },
+              { x: 110, y: 25 }, { x: 125, y: 15 }
+            ].map((p, i) => (
+              <circle key={i} cx={p.x} cy={p.y} r="3" fill={accent} opacity="0.85" />
+            ))}
+            <text x="75" y="100" textAnchor="middle" fill="currentColor">{chart.xAxis}</text>
+          </svg>
+        );
+      case 'heatmap':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-2 text-[6px] font-mono text-gray-400">
+            {/* Correlation Grid of 3x3 */}
+            {Array.from({ length: 3 }).map((_, r) =>
+              Array.from({ length: 3 }).map((_, c) => {
+                const colorsArr = ['rgba(168, 85, 247, 0.9)', 'rgba(168, 85, 247, 0.5)', 'rgba(239, 68, 68, 0.4)', 'rgba(168, 85, 247, 0.2)'];
+                const fill = r === c ? colorsArr[0] : colorsArr[(r + c) % 4];
+                return (
                   <rect
-                    x={px}
-                    y={py}
-                    width="40"
-                    height="30"
+                    key={`${r}-${c}`}
+                    x={25 + c * 30}
+                    y={15 + r * 22}
+                    width="26"
+                    height="18"
                     fill={fill}
-                    stroke="#12121a"
-                    className="cursor-pointer"
+                    rx="1"
                   />
-                  <text x={px + 20} y={py + 18} textAnchor="middle" fill="#fff" className="font-bold text-[7px]">{val.toFixed(2)}</text>
-                  {i === 0 && <text x={px - 8} y={py + 18} textAnchor="end" fill="#8888aa" className="text-[6.5px] truncate max-w-[45px]">{colY}</text>}
-                  {j === 2 && <text x={px + 20} y={py + 40} textAnchor="middle" fill="#8888aa" className="text-[6.5px] truncate max-w-[40px]">{colX}</text>}
-                </g>
-              );
-            })
-          ))}
-        </svg>
-      );
+                );
+              })
+            )}
+            <text x="75" y="96" textAnchor="middle" fill="currentColor">Features Correlation</text>
+          </svg>
+        );
+      case 'boxplot':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-2 text-[6px] font-mono text-gray-400">
+            <line x1="15" y1="10" x2="15" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <line x1="15" y1="90" x2="140" y2="90" stroke={lineStroke} strokeWidth="1" />
+            {/* Whiskers */}
+            <line x1="75" y1="20" x2="75" y2="80" stroke="currentColor" strokeWidth="1" strokeDasharray="2" />
+            <line x1="60" y1="20" x2="90" y2="20" stroke="currentColor" strokeWidth="1" />
+            <line x1="60" y1="80" x2="90" y2="80" stroke="currentColor" strokeWidth="1" />
+            {/* Box */}
+            <rect x="45" y="35" width="60" height="30" fill={fillLight} stroke={accent} strokeWidth="1" rx="1" />
+            {/* Median line */}
+            <line x1="45" y1="48" x2="105" y2="48" stroke={accent} strokeWidth="2" />
+            <text x="75" y="100" textAnchor="middle" fill="currentColor">{chart.xAxis}</text>
+          </svg>
+        );
+      case 'bar':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-2 text-[6px] font-mono text-gray-400">
+            <line x1="15" y1="10" x2="15" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <line x1="15" y1="90" x2="140" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <rect x="25" y="90" width="22" height="-60" fill={accent} opacity="0.8" rx="1" />
+            <rect x="55" y="90" width="22" height="-40" fill={accent} opacity="0.6" rx="1" />
+            <rect x="85" y="90" width="22" height="-75" fill={accent} opacity="0.9" rx="1" />
+            <rect x="115" y="90" width="22" height="-25" fill={accent} opacity="0.5" rx="1" />
+            <text x="75" y="100" textAnchor="middle" fill="currentColor">Categories of {chart.xAxis}</text>
+          </svg>
+        );
+      case 'line':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-2 text-[6px] font-mono text-gray-400">
+            <line x1="15" y1="10" x2="15" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <line x1="15" y1="90" x2="140" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <path d="M20,75 Q40,40 60,65 T100,25 T140,55" fill="none" stroke={accent} strokeWidth="2" />
+            <circle cx="20" cy="75" r="2" fill="currentColor" />
+            <circle cx="60" cy="65" r="2" fill="currentColor" />
+            <circle cx="100" cy="25" r="2" fill="currentColor" />
+            <circle cx="140" cy="55" r="2" fill="currentColor" />
+            <text x="75" y="100" textAnchor="middle" fill="currentColor">{chart.xAxis} Trend</text>
+          </svg>
+        );
+      case 'pie':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-2 text-[6px] font-mono text-gray-400">
+            {/* Simple Pie paths */}
+            <circle cx="75" cy="45" r="30" fill="none" stroke={accent} strokeWidth="8" strokeDasharray="60 120" />
+            <circle cx="75" cy="45" r="30" fill="none" stroke="#ef4444" strokeWidth="8" strokeDasharray="40 140" strokeDashoffset="-60" />
+            <circle cx="75" cy="45" r="30" fill="none" stroke="#10b981" strokeWidth="8" strokeDasharray="80 100" strokeDashoffset="-100" />
+            <text x="75" y="96" textAnchor="middle" fill="currentColor">{chart.xAxis} Breakdown</text>
+          </svg>
+        );
+      case 'violin':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-2 text-[6px] font-mono text-gray-400">
+            <line x1="15" y1="10" x2="15" y2="90" stroke={lineStroke} strokeWidth="1" />
+            <line x1="15" y1="90" x2="140" y2="90" stroke={lineStroke} strokeWidth="1" />
+            {/* Left violin path shape */}
+            <path d="M 50,20 C 35,35 30,55 50,80 C 70,80 65,35 50,20 Z" fill={fillLight} stroke={accent} strokeWidth="1" />
+            <line x1="50" y1="25" x2="50" y2="75" stroke="#fff" strokeWidth="1" />
+            <circle cx="50" cy="50" r="2" fill="#fff" />
+
+            {/* Right violin path shape */}
+            <path d="M 100,20 C 85,35 80,55 100,80 C 120,80 115,35 100,20 Z" fill={fillLight} stroke={accent} strokeWidth="1" />
+            <line x1="100" y1="25" x2="100" y2="75" stroke="#fff" strokeWidth="1" />
+            <circle cx="100" cy="50" r="2" fill="#fff" />
+
+            <text x="75" y="100" textAnchor="middle" fill="currentColor">Density of {chart.xAxis}</text>
+          </svg>
+        );
+      case 'pair':
+        return (
+          <svg className="w-full h-28 bg-black/10 rounded-lg p-1 text-[5px] font-mono text-gray-400">
+            {/* 2x2 grid of small scatter/histogram stubs */}
+            <rect x="20" y="10" width="45" height="33" fill="none" stroke={lineStroke} strokeWidth="0.5" />
+            <rect x="70" y="10" width="45" height="33" fill="none" stroke={lineStroke} strokeWidth="0.5" />
+            <rect x="20" y="48" width="45" height="33" fill="none" stroke={lineStroke} strokeWidth="0.5" />
+            <rect x="70" y="48" width="45" height="33" fill="none" stroke={lineStroke} strokeWidth="0.5" />
+            
+            <path d="M 25,35 Q 35,15 42,40 Q 55,20 60,35" fill="none" stroke={accent} strokeWidth="1" />
+            <circle cx="80" cy="20" r="1.5" fill={accent} />
+            <circle cx="95" cy="28" r="1.5" fill={accent} />
+            <circle cx="102" cy="18" r="1.5" fill={accent} />
+            
+            <circle cx="30" cy="65" r="1.5" fill={accent} />
+            <circle cx="45" cy="55" r="1.5" fill={accent} />
+            <circle cx="50" cy="70" r="1.5" fill={accent} />
+            <path d="M 75,75 Q 85,55 92,80 Q 105,60 110,75" fill="none" stroke={accent} strokeWidth="1" />
+            <text x="70" y="93" textAnchor="middle" fill="currentColor">Pair Plot Matrix</text>
+          </svg>
+        );
+      default:
+        return null;
     }
-
-    if (type === 'boxplot') {
-      return (
-        <svg className="w-full h-48 bg-[#0a0a15] rounded-xl border border-[#2a2a3d] p-4 font-mono text-[8px] text-[#8888aa]">
-          {/* Box dimensions */}
-          {/* Median line at 90. Box from 60 to 120. Whiskers to 30 and 150 */}
-          <line x1="20" y1="20" x2="20" y2="150" stroke={gridColor} />
-          <line x1="20" y1="150" x2="240" y2="150" stroke={gridColor} />
-
-          {/* Whiskers */}
-          <line x1="120" y1="30" x2="120" y2="150" stroke="#8888aa" strokeWidth="1" strokeDasharray="2" />
-          <line x1="100" y1="30" x2="140" y2="30" stroke="#8888aa" strokeWidth="1.5" />
-          <line x1="100" y1="150" x2="140" y2="150" stroke="#8888aa" strokeWidth="1.5" />
-
-          {/* Box */}
-          <rect x="80" y="60" width="80" height="60" fill={accentColor} opacity="0.4" stroke={accentColor} strokeWidth="1.5" rx="2" />
-          
-          {/* Median */}
-          <line x1="80" y1="90" x2="160" y2="90" stroke={accentColor} strokeWidth="2.5" />
-
-          {/* Labels */}
-          <text x="175" y="33" fill="#8888aa">max: 150</text>
-          <text x="175" y="64" fill="#8888aa">Q3: 120</text>
-          <text x="175" y="93" fill="#e2e2f0" className="font-bold">median: 90</text>
-          <text x="175" y="124" fill="#8888aa">Q1: 60</text>
-          <text x="175" y="153" fill="#8888aa">min: 30</text>
-
-          <text x="120" y="172" textAnchor="middle" className="font-bold fill-[#8888aa]">{xName}</text>
-        </svg>
-      );
-    }
-
-    if (type === 'bar') {
-      const bars = [
-        { label: 'Cat A', val: 120 },
-        { label: 'Cat B', val: 75 },
-        { label: 'Cat C', val: 140 },
-        { label: 'Cat D', val: 95 }
-      ];
-      return (
-        <svg className="w-full h-48 bg-[#0a0a15] rounded-xl border border-[#2a2a3d] p-4 font-mono text-[8px] text-[#8888aa]">
-          <line x1="20" y1="20" x2="20" y2="150" stroke={gridColor} />
-          <line x1="20" y1="150" x2="240" y2="150" stroke={gridColor} />
-
-          {bars.map((b, i) => {
-            const bx = 40 + i * 48;
-            const bh = b.val - 20;
-            const by = 150 - bh;
-            return (
-              <g key={i}>
-                <rect x={bx} y={by} width="24" height={bh} fill={accentColor} opacity="0.8" rx="2" className="hover:opacity-100 cursor-pointer" />
-                <text x={bx + 12} y={by - 4} textAnchor="middle" fill="#fff">{b.val}</text>
-                <text x={bx + 12} y="162" textAnchor="middle" fill="#8888aa">{b.label}</text>
-              </g>
-            );
-          })}
-          <text x="130" y="176" textAnchor="middle" className="font-bold fill-[#8888aa]">{xName}</text>
-        </svg>
-      );
-    }
-
-    if (type === 'line') {
-      const linePoints = "30,130 65,90 100,105 135,50 170,80 205,30 240,65";
-      return (
-        <svg className="w-full h-48 bg-[#0a0a15] rounded-xl border border-[#2a2a3d] p-4 font-mono text-[8px] text-[#8888aa]">
-          <line x1="20" y1="20" x2="20" y2="150" stroke={gridColor} />
-          <line x1="20" y1="150" x2="240" y2="150" stroke={gridColor} />
-          
-          <polyline
-            fill="none"
-            stroke={accentColor}
-            strokeWidth="2.5"
-            points={linePoints}
-            className="transition-all"
-          />
-
-          {/* Dots */}
-          {[
-            { x: 30, y: 130 }, { x: 65, y: 90 }, { x: 100, y: 105 },
-            { x: 135, y: 50 }, { x: 170, y: 80 }, { x: 205, y: 30 }, { x: 240, y: 65 }
-          ].map((pt, i) => (
-            <circle
-              key={i}
-              cx={pt.x}
-              cy={pt.y}
-              r="4"
-              fill="#fff"
-              stroke={accentColor}
-              strokeWidth="1.5"
-              className="cursor-pointer hover:scale-150 transition-all"
-            />
-          ))}
-
-          <text x="130" y="172" textAnchor="middle" className="font-bold fill-[#8888aa]">{xName}</text>
-          <text x="-85" y="12" textAnchor="middle" transform="rotate(-90)" className="font-bold fill-[#8888aa]">{yName}</text>
-        </svg>
-      );
-    }
-
-    return null;
   };
 
   return (
     <div
-      className="w-full h-full flex flex-col overflow-hidden"
-      style={{ background: '#12121a', borderRight: '1px solid #1a1a28' }}
+      className="w-full h-full flex flex-col overflow-hidden transition-all duration-300"
+      style={{
+        background: isDark ? '#111119' : '#f8f9fc',
+        borderRight: `1px solid ${isDark ? '#222233' : '#e2e8f0'}`
+      }}
     >
-      {/* Pane Header */}
-      <div className="px-4 py-3 border-b border-[#1a1a28] flex items-center gap-2">
-        <Eye size={13} color="#4fc3f7" />
-        <span className="text-xs font-mono font-semibold" style={{ color: '#e2e2f0' }}>
-          Stage 3: Data Visualization
+      {/* Header */}
+      <div className="px-6 py-4 border-b flex items-center justify-between shadow-sm" style={{ borderColor: isDark ? '#222233' : '#e2e8f0' }}>
+        <div className="flex items-center gap-2.5">
+          <Eye size={16} color="#38bdf8" className="animate-pulse" />
+          <h2 className="text-sm font-bold tracking-wide uppercase font-mono" style={{ color: isDark ? '#ffffff' : '#1f2937' }}>
+            Visualization Studio
+          </h2>
+        </div>
+        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full" style={{ background: isDark ? 'rgba(56, 189, 248, 0.15)' : '#e0f2fe', color: '#0284c7' }}>
+          {charts.length} Charts
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-4" style={{ scrollbarWidth: 'thin' }}>
-        
-        {/* Plot Selector configuration */}
-        <div className="space-y-3 p-3 rounded-xl bg-[#1a1a28] border border-[#2a2a3d]">
-          <span className="block text-[9px] font-mono uppercase tracking-widest text-[#8888aa]">Visualization Settings</span>
-          
-          <div className="space-y-2 text-[10px] font-mono">
-            {/* Plot Type */}
-            <div>
-              <span className="block text-[8px] text-gray-500 mb-1">Plot Type</span>
+      <div className="flex-1 overflow-y-auto p-6 space-y-6" style={{ scrollbarWidth: 'thin' }}>
+        {/* Chart Builder Controls Form */}
+        <div
+          className="rounded-2xl border p-4 space-y-4"
+          style={{
+            background: isDark ? '#0a0a0f' : '#ffffff',
+            borderColor: isDark ? '#222233' : '#e2e8f0',
+            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)'
+          }}
+        >
+          <div className="flex items-center gap-2 border-b pb-2 mb-2" style={{ borderColor: isDark ? 'rgba(255,255,255,0.05)' : '#f3f4f6' }}>
+            <LayoutGrid size={13} className="text-[#38bdf8]" />
+            <span className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: isDark ? '#e5e7eb' : '#374151' }}>
+              Chart Builder
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 text-xs font-mono">
+            {/* Plot Type selection */}
+            <div className="col-span-2">
+              <span className="block text-[10px] text-gray-400 mb-1">Select Plot Type</span>
               <select
-                value={config.plotType}
-                onChange={(e) => setConfig({ plotType: e.target.value })}
-                className="w-full bg-[#0a0a14] border border-[#2a2a3d] text-white rounded p-1.5 outline-none"
+                value={plotType}
+                onChange={(e) => setPlotType(e.target.value as any)}
+                className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#38bdf8] transition-all"
               >
-                <option value="histogram">Histogram Distribution</option>
-                <option value="scatter">Scatter Plot Relationship</option>
-                <option value="heatmap">Correlation Heatmap</option>
-                <option value="boxplot">Box Plot Outliers</option>
-                <option value="bar">Bar Chart Comparison</option>
-                <option value="line">Line Plot Progression</option>
+                {PLOT_TYPES.map(p => (
+                  <option key={p.value} value={p.value}>{p.label}</option>
+                ))}
               </select>
             </div>
 
             {/* X Axis column */}
-            {config.plotType !== 'heatmap' && (
+            {plotType !== 'heatmap' && (
               <div>
-                <span className="block text-[8px] text-gray-500 mb-1">X-Axis Variable</span>
+                <span className="block text-[10px] text-gray-400 mb-1">X-Axis Variable</span>
                 <select
-                  value={config.xAxisColumn}
-                  onChange={(e) => setConfig({ xAxisColumn: e.target.value })}
-                  className="w-full bg-[#0a0a14] border border-[#2a2a3d] text-white rounded p-1.5 outline-none"
+                  value={xAxis}
+                  onChange={(e) => setXAxis(e.target.value)}
+                  className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#38bdf8] transition-all"
                 >
-                  <option value="">-- Select Feature --</option>
+                  <option value="">-- Choose X --</option>
                   {columnsList.map(col => (
                     <option key={col} value={col}>{col}</option>
                   ))}
-                  {columnsList.length === 0 && (
-                    <option value="inferred_x">inferred_feature_0</option>
-                  )}
+                  {columnsList.length === 0 && <option value="inferred_x">x_features</option>}
                 </select>
               </div>
             )}
 
             {/* Y Axis column */}
-            {['scatter', 'line'].includes(config.plotType) && (
+            {['scatter', 'line', 'violin', 'boxplot'].includes(plotType) && (
               <div>
-                <span className="block text-[8px] text-gray-500 mb-1">Y-Axis Variable</span>
+                <span className="block text-[10px] text-gray-400 mb-1">Y-Axis Variable</span>
                 <select
-                  value={config.yAxisColumn}
-                  onChange={(e) => setConfig({ yAxisColumn: e.target.value })}
-                  className="w-full bg-[#0a0a14] border border-[#2a2a3d] text-white rounded p-1.5 outline-none"
+                  value={yAxis}
+                  onChange={(e) => setYAxis(e.target.value)}
+                  className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#38bdf8] transition-all"
                 >
-                  <option value="">-- Select Feature --</option>
+                  <option value="">-- Choose Y --</option>
                   {columnsList.map(col => (
                     <option key={col} value={col}>{col}</option>
                   ))}
-                  {columnsList.length === 0 && (
-                    <option value="inferred_y">inferred_feature_1</option>
-                  )}
+                  {columnsList.length === 0 && <option value="inferred_y">y_target</option>}
                 </select>
               </div>
             )}
 
-            {/* Hue mapping */}
-            {['histogram', 'scatter'].includes(config.plotType) && (
-              <div>
-                <span className="block text-[8px] text-gray-500 mb-1">Color Hue (Segment)</span>
-                <select
-                  value={config.hueColumn}
-                  onChange={(e) => setConfig({ hueColumn: e.target.value })}
-                  className="w-full bg-[#0a0a14] border border-[#2a2a3d] text-white rounded p-1.5 outline-none"
-                >
-                  <option value="">None</option>
-                  {columnsList.map(col => (
-                    <option key={col} value={col}>{col}</option>
-                  ))}
-                  {columnsList.length === 0 && (
-                    <option value="inferred_hue">inferred_class_label</option>
-                  )}
-                </select>
-              </div>
-            )}
+            {/* Custom chart title */}
+            <div className="col-span-2">
+              <span className="block text-[10px] text-gray-400 mb-1">Custom Title (Optional)</span>
+              <input
+                type="text"
+                placeholder="e.g. Sales Revenue scatter plot"
+                value={customTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+                className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#38bdf8] transition-all"
+              />
+            </div>
           </div>
+
+          <button
+            onClick={handleAddChart}
+            className="w-full py-2.5 rounded-xl text-xs font-bold text-white shadow-lg shadow-sky-600/10 hover:shadow-sky-600/25 transition-all hover:scale-[1.01] active:scale-[0.99]"
+            style={{ background: 'linear-gradient(135deg, #0284c7, #38bdf8)' }}
+          >
+            <Plus size={12} className="inline mr-1" />
+            Add to Dashboard Report
+          </button>
         </div>
 
-        {/* Dynamic Plot Display */}
-        <div className="space-y-2">
-          <span className="block text-[9px] font-mono uppercase tracking-widest text-[#8888aa]">Interactive Plot</span>
-          <div className="relative">
-            {renderPlot()}
-            
-            {/* Refresh overlay button */}
-            <button
-              onClick={() => alert('Recalculating graphics layout...')}
-              className="absolute top-2 right-2 p-1 bg-black/40 hover:bg-black/60 rounded border border-white/10 text-[#8888aa] hover:text-white transition-all"
-              title="Refresh graph"
+        {/* Dashboard Grid of Charts */}
+        <div className="space-y-4">
+          <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400">
+            Interactive Report Dashboard
+          </span>
+
+          {charts.length === 0 ? (
+            <div
+              className="border border-dashed rounded-2xl p-8 text-center flex flex-col items-center justify-center space-y-2"
+              style={{ borderColor: isDark ? '#222233' : '#e2e8f0' }}
             >
-              <RefreshCw size={10} className="animate-spin-hover" />
-            </button>
-          </div>
-        </div>
+              <Info size={20} className="text-gray-500" />
+              <p className="text-xs font-mono text-gray-500">
+                Dashboard report is empty. Select variables above to add visual cards.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {charts.map((chart) => (
+                <div
+                  key={chart.id}
+                  className="rounded-2xl border p-3 flex flex-col justify-between space-y-3 relative group transition-all hover:border-[#38bdf8]/40"
+                  style={{
+                    background: isDark ? '#0a0a0f' : '#ffffff',
+                    borderColor: isDark ? '#222233' : '#e2e8f0',
+                  }}
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h4 className="text-[10px] font-bold tracking-tight text-white leading-tight truncate max-w-[170px]" style={{ color: isDark ? '#ffffff' : '#1f2937' }}>
+                        {chart.title}
+                      </h4>
+                      <span className="text-[7.5px] uppercase font-mono px-1 py-0.2 rounded bg-sky-500/10 text-[#38bdf8]">
+                        {chart.type}
+                      </span>
+                    </div>
 
-        {/* Insights Section */}
-        <div className="p-3 bg-[#1e293b]/10 border border-[#38bdf8]/10 rounded-xl space-y-1.5 text-[9px] font-mono">
-          <div className="flex items-center gap-1.5 text-[#38bdf8] font-bold uppercase tracking-wider text-[8px]">
-            <BarChart2 size={11} /> Auto Visual Insight
-          </div>
-          <p className="text-[#94a3b8] leading-normal">
-            {config.plotType === 'heatmap' ? (
-              "Highly correlated features detected! Standardizing scaling is highly recommended in Stage 2 to prevent model bias."
-            ) : config.plotType === 'histogram' ? (
-              `Features mapped to ${xName} present standard bell curve distributions. Minimizing outlier offsets will optimize training convergence.`
-            ) : (
-              `Scatter distribution of ${xName} vs ${yName} indicates a strong linear gradient class separation.`
-            )}
-          </p>
-        </div>
+                    <button
+                      onClick={() => handleRemoveChart(chart.id)}
+                      className="p-1 rounded text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                      title="Remove plot"
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
 
+                  {/* Render SVG Plot */}
+                  <div className="relative">
+                    {renderSVGChart(chart)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

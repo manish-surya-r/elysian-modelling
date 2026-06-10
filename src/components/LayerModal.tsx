@@ -594,20 +594,57 @@ export function LayerModal({ layerId, anchorX, anchorY, onClose }: LayerModalPro
               </div>
             </div>
 
-            {/* Conv-specific */}
-            {(layer.layerType === 'conv1d' || layer.layerType === 'conv2d') && (
+            {/* Conv/Pool-specific */}
+            {(layer.layerType === 'conv1d' || layer.layerType === 'conv2d' || layer.layerType === 'pool2d') && (
               <div className="space-y-3">
-                <Label>Convolution Params</Label>
+                <Label>{layer.layerType === 'pool2d' ? 'Pooling Params' : 'Convolution Params'}</Label>
+                
+                {layer.layerType === 'pool2d' && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-mono" style={{ color: '#8888aa' }}>Pool Type</span>
+                    <select
+                      value={layer.poolType ?? 'max'}
+                      onChange={(e) => update({ poolType: e.target.value as 'max' | 'avg' })}
+                      className="px-2.5 py-1 rounded text-xs font-mono bg-[#0a0a1a] border border-[#2a2a3d] text-[#e2e2f0] outline-none"
+                    >
+                      <option value="max">Max Pooling</option>
+                      <option value="avg">Average Pooling</option>
+                    </select>
+                  </div>
+                )}
+
                 {[
-                  { label: 'Kernel Size', key: 'kernelSize' as const, def: 3 },
-                  { label: 'Stride',      key: 'stride'     as const, def: 1 },
-                  { label: 'Padding',     key: 'padding'    as const, def: 1 },
+                  { label: 'Kernel Size', key: 'kernelSize' as const, def: layer.layerType === 'pool2d' ? 2 : 3 },
+                  { label: 'Stride',      key: 'stride'     as const, def: layer.layerType === 'pool2d' ? 2 : 1 },
+                  { label: 'Padding',     key: 'padding'    as const, def: 0 },
                 ].map(({ label, key, def }) => (
                   <div key={key} className="flex items-center justify-between">
                     <span className="text-[10px] font-mono" style={{ color: '#8888aa' }}>{label}</span>
                     <input
                       type="number"
                       min={0}
+                      value={layer[key] ?? def}
+                      onChange={(e) => update({ [key]: parseInt(e.target.value, 10) })}
+                      className="w-16 px-2 py-1 rounded text-xs font-mono outline-none text-right"
+                      style={{ background: '#0a0a1a', border: '1px solid #2a2a3d', color: '#e2e2f0' }}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Flatten-specific */}
+            {layer.layerType === 'flatten' && (
+              <div className="space-y-3">
+                <Label>Flatten Params</Label>
+                {[
+                  { label: 'Start Dim', key: 'startDim' as const, def: 1 },
+                  { label: 'End Dim',   key: 'endDim'   as const, def: -1 },
+                ].map(({ label, key, def }) => (
+                  <div key={key} className="flex items-center justify-between">
+                    <span className="text-[10px] font-mono" style={{ color: '#8888aa' }}>{label}</span>
+                    <input
+                      type="number"
                       value={layer[key] ?? def}
                       onChange={(e) => update({ [key]: parseInt(e.target.value, 10) })}
                       className="w-16 px-2 py-1 rounded text-xs font-mono outline-none text-right"

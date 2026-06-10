@@ -226,6 +226,28 @@ export function Canvas() {
   const updateSettings   = useCanvasStore((s) => s.updateCanvasSettings);
   const setZoom          = useCanvasStore((s) => s.setZoom);
   const resetView        = useCanvasStore((s) => s.resetView);
+  const addPipelineConnection = useCanvasStore((s) => s.addPipelineConnection);
+  const deletePipelineConnection = useCanvasStore((s) => s.deletePipelineConnection);
+
+  // Connection drawing & interaction states
+  const [draggingConnectionFrom, setDraggingConnectionFrom] = React.useState<string | null>(null);
+  const [dragMousePos, setDragMousePos] = React.useState<{ x: number; y: number } | null>(null);
+  const [selectedConnectionId, setSelectedConnectionId] = React.useState<string | null>(null);
+
+  // Keydown deletion listener for selected connections
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedConnectionId) {
+        const conn = connections.find(c => c.id === selectedConnectionId);
+        if (conn && activePipelineId) {
+          deletePipelineConnection(activePipelineId, conn.fromLayerId, conn.toLayerId);
+          setSelectedConnectionId(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedConnectionId, connections, activePipelineId, deletePipelineConnection]);
 
   const activePipeline = activePipelineId ? pipelines[activePipelineId] : null;
   if (!activePipeline) {
@@ -296,14 +318,25 @@ export function Canvas() {
     (e: React.MouseEvent<HTMLDivElement>) => {
       onSelectionMove(e);
       handleMouseMove(e);
+
+      if (draggingConnectionFrom && containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        const clientX = e.clientX - rect.left;
+        const clientY = e.clientY - rect.top;
+        const worldX = (clientX - panX) / zoom;
+        const worldY = (clientY - panY) / zoom;
+        setDragMousePos({ x: worldX, y: worldY });
+      }
     },
-    [onSelectionMove, handleMouseMove],
+    [onSelectionMove, handleMouseMove, draggingConnectionFrom, panX, panY, zoom],
   );
 
   const onMouseUp = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       onSelectionEnd();
       handleMouseUp(e);
+      setDraggingConnectionFrom(null);
+      setDragMousePos(null);
     },
     [onSelectionEnd, handleMouseUp],
   );
@@ -358,31 +391,97 @@ export function Canvas() {
   // ── PyTorch Generation Helper for Notebook ─────────────────────────────────
   const getModelLayersPython = () => {
     const activeLayers = Object.values(layers).filter(l => l.isActive);
-    if (activeLayers.length === 0) return "        # Connect layers in canvas to display sequence\n        self.layers = nn.Sequential(\n            nn.Linear(in_dim, 128),\n            nn.ReLU()\n        )";
-    
-    return `        # Canvas layers parsed dynamically\n` + activeLayers.map((l, idx) => {
-      let pyLine = "";
-      if (l.layerType === 'linear') {
-        pyLine = `nn.Linear(in_features=${l.inputFeatures ?? 'in_dim'}, out_features=${l.neurons})`;
-      } else if (l.layerType === 'conv2d') {
-        pyLine = `nn.Conv2d(in_channels=3, out_channels=${l.neurons}, kernel_size=${l.kernelSize ?? 3}, stride=${l.stride ?? 1}, padding=${l.padding ?? 1})`;
-      } else if (l.layerType === 'conv1d') {
-        pyLine = `nn.Conv1d(in_channels=3, out_channels=${l.neurons}, kernel_size=${l.kernelSize ?? 3}, stride=${l.stride ?? 1}, padding=${l.padding ?? 1})`;
-      } else if (l.layerType === 'lstm') {
-        pyLine = `nn.LSTM(input_size=128, hidden_size=${l.neurons}, num_layers=${l.numLayers ?? 1}, batch_first=True)`;
-      } else if (l.layerType === 'gru') {
-        pyLine = `nn.GRU(input_size=128, hidden_size=${l.neurons}, num_layers=${l.numLayers ?? 1}, batch_first=True)`;
-      } else if (l.layerType === 'embedding') {
-        pyLine = `nn.Embedding(num_embeddings=10000, embedding_dim=${l.neurons})`;
-      } else if (l.layerType === 'attention') {
-        pyLine = `nn.MultiheadAttention(embed_dim=${l.neurons}, num_heads=${l.numHeads ?? 8})`;
-      }
+    if (activeLayers.length === 0) {
+      return `class ElysianNet(nn.Module):
+    def __init__(self, in_dim=10):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Linear(in_dim, 128),
+            nn.ReLU()
+        )
 
-      const actLine = l.activationFunction !== 'none' ? `\n        nn.${l.activationFunction.toUpperCase()}()` : '';
-      const dropLine = l.dropout > 0 ? `\n        nn.Dropout(p=${l.dropout})` : '';
+    def forward(self, x):
+        return self.layers(x)`;
+    }
+
+    const initLines: string[] = [];
+    const forwardLines: string[] = [];
+    
+    activeLayers.forEach((l, idx) => {
+      const layerIn = l.inputFeatures ?? (idx === 0 ? 'in_dim' : activeLayers[idx - 1].neurons);
+      const layerOut = l.neurons;
       
-      return `        self.layer_${idx} = ${pyLine}${actLine}${dropLine}`;
-    }).join('\n\n');
+      if (l.layerType === 'linear') {
+        initLines.push(`        self.layer_${idx} = nn.Linear(${layerIn}, ${layerOut})`);
+        forwardLines.push(`        x = self.layer_${idx}(x)`);
+        
+        if (l.weightBalancing === 'batch_norm') {
+          initLines.push(`        self.bn_${idx} = nn.BatchNorm1d(${layerOut})`);
+          forwardLines.push(`        x = self.bn_${idx}(x)`);
+        } else if (l.weightBalancing === 'layer_norm') {
+          initLines.push(`        self.ln_${idx} = nn.LayerNorm(${layerOut})`);
+          forwardLines.push(`        x = self.ln_${idx}(x)`);
+        }
+        
+        if (l.activationFunction !== 'none') {
+          const act = l.activationFunction === 'relu' ? 'ReLU' : l.activationFunction === 'leaky_relu' ? 'LeakyReLU' : l.activationFunction === 'sigmoid' ? 'Sigmoid' : l.activationFunction === 'tanh' ? 'Tanh' : l.activationFunction === 'gelu' ? 'GELU' : l.activationFunction === 'mish' ? 'Mish' : 'ReLU';
+          initLines.push(`        self.act_${idx} = nn.${act}()`);
+          forwardLines.push(`        x = self.act_${idx}(x)`);
+        }
+        
+        if (l.dropout > 0) {
+          initLines.push(`        self.dropout_${idx} = nn.Dropout(p=${l.dropout})`);
+          forwardLines.push(`        x = self.dropout_${idx}(x)`);
+        }
+      } else if (l.layerType === 'conv2d') {
+        initLines.push(`        self.layer_${idx} = nn.Conv2d(in_channels=${idx === 0 ? 3 : layerIn}, out_channels=${layerOut}, kernel_size=${l.kernelSize ?? 3}, stride=${l.stride ?? 1}, padding=${l.padding ?? 1})`);
+        forwardLines.push(`        x = self.layer_${idx}(x)`);
+        if (l.activationFunction !== 'none') {
+          const act = l.activationFunction === 'relu' ? 'ReLU' : l.activationFunction === 'leaky_relu' ? 'LeakyReLU' : 'ReLU';
+          initLines.push(`        self.act_${idx} = nn.${act}()`);
+          forwardLines.push(`        x = self.act_${idx}(x)`);
+        }
+      } else if (l.layerType === 'conv1d') {
+        initLines.push(`        self.layer_${idx} = nn.Conv1d(in_channels=${idx === 0 ? 3 : layerIn}, out_channels=${layerOut}, kernel_size=${l.kernelSize ?? 3}, stride=${l.stride ?? 1}, padding=${l.padding ?? 1})`);
+        forwardLines.push(`        x = self.layer_${idx}(x)`);
+        if (l.activationFunction !== 'none') {
+          initLines.push(`        self.act_${idx} = nn.ReLU()`);
+          forwardLines.push(`        x = self.act_${idx}(x)`);
+        }
+      } else if (l.layerType === 'pool2d') {
+        const pType = l.poolType === 'avg' ? 'AvgPool2d' : 'MaxPool2d';
+        initLines.push(`        self.layer_${idx} = nn.${pType}(kernel_size=${l.kernelSize ?? 2}, stride=${l.stride ?? 2}, padding=${l.padding ?? 0})`);
+        forwardLines.push(`        x = self.layer_${idx}(x)`);
+      } else if (l.layerType === 'batchnorm2d') {
+        initLines.push(`        self.layer_${idx} = nn.BatchNorm2d(num_features=${layerOut})`);
+        forwardLines.push(`        x = self.layer_${idx}(x)`);
+      } else if (l.layerType === 'dropout2d') {
+        initLines.push(`        self.layer_${idx} = nn.Dropout2d(p=${l.dropout ?? 0.2})`);
+        forwardLines.push(`        x = self.layer_${idx}(x)`);
+      } else if (l.layerType === 'flatten') {
+        initLines.push(`        self.layer_${idx} = nn.Flatten(start_dim=${l.startDim ?? 1}, end_dim=${l.endDim ?? -1})`);
+        forwardLines.push(`        x = self.layer_${idx}(x)`);
+      } else if (l.layerType === 'lstm' || l.layerType === 'gru') {
+        const rType = l.layerType.toUpperCase();
+        initLines.push(`        self.layer_${idx} = nn.${rType}(input_size=${layerIn}, hidden_size=${layerOut}, num_layers=${l.numLayers ?? 1}, batch_first=True, bidirectional=${l.bidirectional ? 'True' : 'False'})`);
+        forwardLines.push(`        x, _ = self.layer_${idx}(x)`);
+      } else if (l.layerType === 'embedding') {
+        initLines.push(`        self.layer_${idx} = nn.Embedding(num_embeddings=10000, embedding_dim=${layerOut})`);
+        forwardLines.push(`        x = self.layer_${idx}(x)`);
+      } else if (l.layerType === 'attention') {
+        initLines.push(`        self.layer_${idx} = nn.MultiheadAttention(embed_dim=${layerOut}, num_heads=${l.numHeads ?? 8})`);
+        forwardLines.push(`        x, _ = self.layer_${idx}(x, x, x)`);
+      }
+    });
+
+    return `class ElysianNet(nn.Module):
+    def __init__(self, in_dim=10):
+        super().__init__()
+${initLines.join('\n')}
+
+    def forward(self, x):
+${forwardLines.join('\n')}
+        return x`;
   };
 
   // ── Training Run Loop (Cell 4) ─────────────────────────────────────────────
@@ -427,6 +526,24 @@ export function Canvas() {
     setTraining(true);
   };
 
+  const handleConnectStart = (fromLayerId: string) => {
+    setDraggingConnectionFrom(fromLayerId);
+  };
+
+  const handleConnectEnd = (toLayerId: string) => {
+    if (draggingConnectionFrom && draggingConnectionFrom !== toLayerId && activePipelineId) {
+      addPipelineConnection(activePipelineId, draggingConnectionFrom, toLayerId);
+    }
+    setDraggingConnectionFrom(null);
+    setDragMousePos(null);
+  };
+
+  // Structural Validation logic
+  const activeLayers = Object.values(layers).filter(l => activePipeline.layerIds.includes(l.id) && l.isActive);
+  const inputLayersCount = activeLayers.filter(l => l.layerRole === 'input').length;
+  const outputLayersCount = activeLayers.filter(l => l.layerRole === 'output').length;
+  const showWarning = inputLayersCount !== 1 || outputLayersCount !== 1;
+
   return (
     <>
       <div
@@ -440,6 +557,14 @@ export function Canvas() {
         onContextMenu={handleContextMenu}
         onClick={() => { deselectAll(); }}
       >
+        {/* Structural Validation Warning Banner */}
+        {showWarning && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[250] flex items-center gap-2 px-4 py-2.5 rounded-xl border border-amber-500/20 bg-amber-500/10 backdrop-blur-md text-amber-500 text-xs font-mono font-semibold shadow-xl">
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+            Pipeline Warning: Exactly 1 Input & 1 Output layer required. Current: {inputLayersCount} Input, {outputLayersCount} Output.
+          </div>
+        )}
+
         {/* Transformable world */}
         <div
           className="absolute"
@@ -482,7 +607,54 @@ export function Canvas() {
             worldH={worldH}
             rowOffsets={rowOffsets}
             rowHeights={rowHeights}
+            selectedConnectionId={selectedConnectionId}
+            onSelectConnection={setSelectedConnectionId}
+            onDeleteConnection={(from, to) => {
+              if (activePipelineId) deletePipelineConnection(activePipelineId, from, to);
+            }}
           />
+
+          {/* Temporary drag connection path */}
+          {draggingConnectionFrom && dragMousePos && (() => {
+            const startLayer = layers[draggingConnectionFrom];
+            if (!startLayer) return null;
+            const cellStep = CELL_WIDTH + CELL_GAP;
+            const layerH = startLayer.isActive ? neuronCountToHeight(startLayer.neurons) : CELL_BASE_HEIGHT;
+            const rowOff = rowOffsets[startLayer.gridY] ?? startLayer.gridY * (CELL_BASE_HEIGHT + CELL_GAP);
+            const rowH = rowHeights[startLayer.gridY] ?? CELL_BASE_HEIGHT;
+            const topY = rowOff + Math.max(0, (rowH - layerH) / 2);
+            const yCenter = topY + layerH / 2;
+
+            const leftPadding = (CELL_WIDTH - VISUAL_LAYER_WIDTH) / 2;
+            const startX = startLayer.gridX * cellStep + leftPadding + VISUAL_LAYER_WIDTH;
+            const startY = yCenter;
+
+            const dx = Math.abs(dragMousePos.x - startX) * 0.5;
+            const cx1 = startX + dx;
+            const cy1 = startY;
+            const cx2 = dragMousePos.x - dx;
+            const cy2 = dragMousePos.y;
+            const d = `M ${startX} ${startY} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${dragMousePos.x} ${dragMousePos.y}`;
+
+            return (
+              <svg
+                className="absolute inset-0 pointer-events-none"
+                width={worldW}
+                height={worldH}
+                overflow="visible"
+                style={{ zIndex: 100 }}
+              >
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={activePipeline.boundingBoxColor}
+                  strokeWidth={2.5}
+                  strokeDasharray="5 3"
+                  opacity={0.85}
+                />
+              </svg>
+            );
+          })()}
 
           {/* Inactive slots */}
           {Array.from({ length: rows }, (_, row) =>
@@ -515,6 +687,8 @@ export function Canvas() {
               rowHeight={rowHeights[layer.gridY] ?? CELL_BASE_HEIGHT}
               isModalOpen={modal.isOpen && modal.layerId === layer.id}
               onOpenModal={(ax, ay) => openModal(layer.id, ax, ay)}
+              onConnectStart={handleConnectStart}
+              onConnectEnd={handleConnectEnd}
             />
           ))}
 
@@ -778,13 +952,7 @@ loader = DataLoader(TensorDataset(X_train, y_train), batch_size=${activePipeline
                 </div>
                 <pre className="text-[10px] text-[#86e3ce] bg-black/40 p-2.5 rounded-lg border border-[#1c1c28] overflow-x-auto">
 {`# Define model class matching Elysian canvas architecture
-class ElysianNet(nn.Module):
-    def __init__(self, in_dim=10):
-        super().__init__()
 ${getModelLayersPython()}
-
-    def forward(self, x):
-        return x # Forward pass placeholder
 
 model = ElysianNet(in_dim=${activePipeline.inputsConfig?.inputs.length || 10})
 print(model)`}

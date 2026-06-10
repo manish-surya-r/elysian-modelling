@@ -8,9 +8,10 @@ import { MLConfigPanel } from './components/MLConfigPanel';
 import { TuningPanel }  from './components/TuningPanel';
 import { EvalPanel }    from './components/EvalPanel';
 import { CompletePanel } from './components/CompletePanel';
-import { useCanvasStore } from './store/canvasStore';
+import { useCanvasStore, selectThemeColors } from './store/canvasStore';
 import { useSaveLoad } from './hooks/useSaveLoad';
 import { Layers, Settings } from 'lucide-react';
+import { LandingPage } from './components/LandingPage';
 
 function AppInner() {
   // Auto-save to localStorage
@@ -19,6 +20,10 @@ function AppInner() {
   const activePipelineId = useCanvasStore((s) => s.activePipelineId);
   const activePipeline = useCanvasStore((s) => s.activePipelineId ? s.pipelines[s.activePipelineId] : null);
   const setPipelineModelMode = useCanvasStore((s) => s.setPipelineModelMode);
+  const showLandingPage = useCanvasStore((s) => s.showLandingPage);
+  const theme = useCanvasStore((s) => s.canvasSettings.theme);
+  const colors = selectThemeColors(theme);
+  const isDark = !(theme === 'light' || theme === 'light_dark_cells');
 
   // Accordion stages state
   const openStages = useCanvasStore((s) => s.openStages);
@@ -29,16 +34,21 @@ function AppInner() {
 
   // Helper for single stage flex styles
   const getStageStyle = (stageNum: number, defaultWidth: string) => {
+    const borderColor = isDark ? '#1a1a2e' : '#e2e8f0';
     return {
       width: allowMultipleStages ? defaultWidth : '100%',
       flex: allowMultipleStages ? 'none' : '1 1 0%',
-      borderRight: allowMultipleStages ? '1px solid #1a1a28' : 'none',
-      borderLeft: allowMultipleStages ? '1px solid #1a1a28' : 'none',
+      borderRight: allowMultipleStages ? `1px solid ${borderColor}` : 'none',
+      borderLeft: allowMultipleStages ? `1px solid ${borderColor}` : 'none',
     };
   };
 
+  if (showLandingPage) {
+    return <LandingPage />;
+  }
+
   return (
-    <div className="flex flex-col w-full h-full" style={{ background: '#0a0a0f' }}>
+    <div className="flex flex-col w-full h-full transition-colors duration-300" style={{ background: colors.bg, color: isDark ? '#e2e2f0' : '#1e293b' }}>
       <TopBar />
       
       <div className="flex flex-1 min-h-0 overflow-x-auto w-full h-full" style={{ scrollbarWidth: 'thin' }}>
@@ -52,14 +62,14 @@ function AppInner() {
 
         {/* Stage 2: Feature Engineering */}
         {openStages[2] && (
-          <div style={getStageStyle(2, '288px')} className="h-full flex-shrink-0">
+          <div style={getStageStyle(2, '800px')} className="h-full flex-shrink-0">
             <FeaturePanel />
           </div>
         )}
 
         {/* Stage 3: Data Visualization */}
         {openStages[3] && (
-          <div style={getStageStyle(3, '300px')} className="h-full flex-shrink-0">
+          <div style={getStageStyle(3, '500px')} className="h-full flex-shrink-0">
             <VisualPanel />
           </div>
         )}
@@ -70,7 +80,7 @@ function AppInner() {
             className="h-full flex flex-col min-w-[320px] relative overflow-hidden"
             style={{
               flex: '1 1 0%',
-              background: '#0d0d14',
+              background: isDark ? '#0d0d14' : '#ffffff',
             }}
           >
             {/* Segmented Mode Selector */}

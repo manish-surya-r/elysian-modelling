@@ -3,7 +3,7 @@
 // White/light block on dark canvas, colorful accent strip at top
 // ─────────────────────────────────────────────────────────────────────────────
 
-import React, { useRef, useCallback } from 'react';
+import React, { useRef, useCallback, useState } from 'react';
 import { useCanvasStore } from '@/store/canvasStore';
 import {
   NeuralLayer,
@@ -34,6 +34,10 @@ const LAYER_TYPE_ICONS: Record<string, string> = {
   linear:      'FC',
   conv1d:      'C1',
   conv2d:      'C2',
+  pool2d:      'POOL',
+  batchnorm2d: 'BN2D',
+  dropout2d:   'DO2D',
+  flatten:     'FLAT',
   lstm:        'LSTM',
   gru:         'GRU',
   transformer: 'TRF',
@@ -56,14 +60,17 @@ interface LayerCellProps {
   rowHeight: number;         // total height allocated for this row
   isModalOpen: boolean;
   onOpenModal: (anchorX: number, anchorY: number) => void;
+  onConnectStart?: (layerId: string) => void;
+  onConnectEnd?: (layerId: string) => void;
 }
 
-export function LayerCell({ layer, themeColors, blockColor, zoom, rowOffset, rowHeight, isModalOpen, onOpenModal }: LayerCellProps) {
+export function LayerCell({ layer, themeColors, blockColor, zoom, rowOffset, rowHeight, isModalOpen, onOpenModal, onConnectStart, onConnectEnd }: LayerCellProps) {
   const ref         = useRef<HTMLDivElement>(null);
   const selectLayer = useCanvasStore((s) => s.selectLayer);
   const selectedIds = useCanvasStore((s) => s.selectedLayerIds);
   const updateLayer = useCanvasStore((s) => s.updateLayer);
   const isSelected  = selectedIds.has(layer.id);
+  const [hovered, setHovered] = useState(false);
 
   const cellStep   = CELL_WIDTH + CELL_GAP;
   // Center horizontally within CELL_WIDTH
@@ -131,12 +138,17 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, rowOffset, row
         width:      VISUAL_LAYER_WIDTH,
         height:     height,
         background: blockColor,
-        border:     `2px solid ${isModalOpen || isSelected ? accentColor : themeColors.gridBorder}`,
+        border:     `2px solid ${isModalOpen || isSelected ? accentColor : hovered ? accentColor : themeColors.gridBorder}`,
         boxShadow:  isModalOpen || isSelected
-          ? `0 0 0 2px ${accentColor}55, 0 4px 20px ${accentColor}33`
-          : `0 2px 12px rgba(0,0,0,0.35)`,
-        zIndex: isModalOpen || isSelected ? 10 : 1,
+          ? `0 0 0 2px ${accentColor}55, 0 6px 24px ${accentColor}55`
+          : hovered
+            ? `0 8px 24px rgba(0,0,0,0.4), 0 0 12px ${accentColor}44`
+            : `0 2px 12px rgba(0,0,0,0.35)`,
+        transform: hovered ? 'translateY(-2px)' : 'none',
+        zIndex: isModalOpen || isSelected ? 10 : hovered ? 5 : 1,
       }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       onClick={handleClick}
     >
       {/* Colorful top accent strip */}
@@ -236,6 +248,46 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, rowOffset, row
                 </div>
               </>
             )}
+            {layer.layerType === 'pool2d' && (
+              <>
+                <div className="flex justify-between">
+                  <span>type</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.poolType ?? 'max'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>kernel</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.kernelSize ?? 2}</span>
+                </div>
+              </>
+            )}
+            {layer.layerType === 'batchnorm2d' && (
+              <>
+                <div className="flex justify-between">
+                  <span>features</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.neurons}</span>
+                </div>
+              </>
+            )}
+            {layer.layerType === 'dropout2d' && (
+              <>
+                <div className="flex justify-between">
+                  <span>rate</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.dropout}</span>
+                </div>
+              </>
+            )}
+            {layer.layerType === 'flatten' && (
+              <>
+                <div className="flex justify-between">
+                  <span>start_dim</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.startDim ?? 1}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>end_dim</span>
+                  <span style={{ color: themeColors.cellText }}>{layer.endDim ?? -1}</span>
+                </div>
+              </>
+            )}
             {(layer.layerType === 'lstm' || layer.layerType === 'gru') && (
               <>
                 <div className="flex justify-between">
@@ -270,8 +322,8 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, rowOffset, row
 
       {/* Footer: activation + dropout */}
       <div
-        className="flex items-center justify-between px-2 py-0.5 mt-auto"
-        style={{ borderTop: `1px solid ${themeColors.gridBorder}22`, background: blockColor + 'ee' }}
+        className="flex items-center justify-between px-2 py-0.5 mt-auto border-t"
+        style={{ borderTopColor: `${themeColors.gridBorder}22`, background: blockColor + 'ee' }}
       >
         <span className="text-[8px] font-mono font-semibold uppercase tracking-wide" style={{ color: activationHue }}>
           {layer.activationFunction === 'none' ? 'linear' : layer.activationFunction.replace('_', ' ')}
@@ -282,6 +334,38 @@ export function LayerCell({ layer, themeColors, blockColor, zoom, rowOffset, row
           </span>
         )}
       </div>
+
+      {/* Input / Output Handle Ports */}
+      <div
+        className="absolute w-3 h-3 rounded-full border cursor-crosshair z-30 hover:scale-125 transition-all shadow-md"
+        style={{
+          left: '-6px',
+          top: '50%',
+          transform: 'translateY(-50%)',
+          backgroundColor: blockColor,
+          borderColor: accentColor,
+        }}
+        onMouseUp={(e) => {
+          e.stopPropagation();
+          onConnectEnd?.(layer.id);
+        }}
+        title="Input Connection Handle"
+      />
+      <div
+        className="absolute w-3 h-3 rounded-full border cursor-crosshair z-30 hover:scale-125 transition-all shadow-md"
+        style={{
+          right: '-6px',
+          top: '50%',
+          transform: 'translateY(-50%)',
+          backgroundColor: blockColor,
+          borderColor: accentColor,
+        }}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          onConnectStart?.(layer.id);
+        }}
+        title="Output Connection Handle"
+      />
     </div>
   );
 }

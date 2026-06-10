@@ -55,6 +55,7 @@ export interface CanvasState {
   activeStage: number;
   openStages: Record<number, boolean>;
   allowMultipleStages: boolean;
+  showLandingPage: boolean;
 }
 
 // ── Actions shape ─────────────────────────────────────────────────────────────
@@ -134,6 +135,9 @@ export interface CanvasActions {
   updateLayerConnections: (layerId: string, inputLayerId: string | null, outputLayerId: string | null) => void;
   setPipelineTaskAndTarget: (pipelineId: string, taskCategory: string, targetColumn: string | undefined) => void;
   updateJupyterState: (pipelineId: string, patch: { logs?: string[]; isRunning?: boolean; progress?: number }) => void;
+  setShowLandingPage: (show: boolean) => void;
+  addPipelineConnection: (pipelineId: string, from: string, to: string) => void;
+  deletePipelineConnection: (pipelineId: string, from: string, to: string) => void;
 }
 
 // ── Initial state ─────────────────────────────────────────────────────────────
@@ -157,6 +161,7 @@ const initialState: CanvasState = {
   activeStage: 4,
   openStages: { 1: false, 2: false, 3: false, 4: true, 5: false, 6: false, 7: false },
   allowMultipleStages: false,
+  showLandingPage: true,
 };
 
 // ── Store ─────────────────────────────────────────────────────────────────────
@@ -611,25 +616,15 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
         .map((id) => layers[id])
         .filter((l) => l?.isActive);
 
-      const hasCustomConnections = activeLayers.some(l => l.inputLayerId || l.outputLayerId);
-
-      if (hasCustomConnections) {
-        activeLayers.forEach((layer) => {
-          if (layer.inputLayerId && layers[layer.inputLayerId]?.isActive) {
+      if (pipeline.connections && pipeline.connections.length > 0) {
+        pipeline.connections.forEach((conn) => {
+          const fromL = layers[conn.from];
+          const toL = layers[conn.to];
+          if (fromL?.isActive && toL?.isActive) {
             connections.push({
-              id: `${layer.inputLayerId}-${layer.id}`,
-              fromLayerId: layer.inputLayerId,
-              toLayerId: layer.id,
-              pipelineId: pipeline.id,
-              color: pipeline.boundingBoxColor,
-              style: get().canvasSettings.lineStyle,
-            });
-          }
-          if (layer.outputLayerId && layers[layer.outputLayerId]?.isActive) {
-            connections.push({
-              id: `${layer.id}-${layer.outputLayerId}`,
-              fromLayerId: layer.id,
-              toLayerId: layer.outputLayerId,
+              id: `${conn.from}-${conn.to}`,
+              fromLayerId: conn.from,
+              toLayerId: conn.to,
               pipelineId: pipeline.id,
               color: pipeline.boundingBoxColor,
               style: get().canvasSettings.lineStyle,
@@ -637,18 +632,45 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
           }
         });
       } else {
-        for (let i = 0; i < activeLayers.length - 1; i++) {
-          const from = activeLayers[i];
-          const to = activeLayers[i + 1];
-          if (from && to) {
-            connections.push({
-              id: `${from.id}-${to.id}`,
-              fromLayerId: from.id,
-              toLayerId: to.id,
-              pipelineId: pipeline.id,
-              color: pipeline.boundingBoxColor,
-              style: get().canvasSettings.lineStyle,
-            });
+        const hasCustomConnections = activeLayers.some(l => l.inputLayerId || l.outputLayerId);
+
+        if (hasCustomConnections) {
+          activeLayers.forEach((layer) => {
+            if (layer.inputLayerId && layers[layer.inputLayerId]?.isActive) {
+              connections.push({
+                id: `${layer.inputLayerId}-${layer.id}`,
+                fromLayerId: layer.inputLayerId,
+                toLayerId: layer.id,
+                pipelineId: pipeline.id,
+                color: pipeline.boundingBoxColor,
+                style: get().canvasSettings.lineStyle,
+              });
+            }
+            if (layer.outputLayerId && layers[layer.outputLayerId]?.isActive) {
+              connections.push({
+                id: `${layer.id}-${layer.outputLayerId}`,
+                fromLayerId: layer.id,
+                toLayerId: layer.outputLayerId,
+                pipelineId: pipeline.id,
+                color: pipeline.boundingBoxColor,
+                style: get().canvasSettings.lineStyle,
+              });
+            }
+          });
+        } else {
+          for (let i = 0; i < activeLayers.length - 1; i++) {
+            const from = activeLayers[i];
+            const to = activeLayers[i + 1];
+            if (from && to) {
+              connections.push({
+                id: `${from.id}-${to.id}`,
+                fromLayerId: from.id,
+                toLayerId: to.id,
+                pipelineId: pipeline.id,
+                color: pipeline.boundingBoxColor,
+                style: get().canvasSettings.lineStyle,
+              });
+            }
           }
         }
       }
@@ -901,6 +923,51 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
             jupyterProgress: patch.progress !== undefined ? patch.progress : pipeline.jupyterProgress,
           },
         },
+      };
+    });
+  },
+
+  setShowLandingPage: (show) => set({ showLandingPage: show }),
+
+  addPipelineConnection: (pipelineId, from, to) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      const current = pipeline.connections ?? [];
+      
+      // Prevent self loops
+      if (from === to) return {};
+      // Prevent duplicates
+      if (current.some((c) => c.from === from && c.to === to)) return {};
+      
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            connections: [...current, { from, to }],
+          },
+        },
+        isDirty: true,
+      };
+    });
+  },
+
+  deletePipelineConnection: (pipelineId, from, to) => {
+    set((s) => {
+      const pipeline = s.pipelines[pipelineId];
+      if (!pipeline) return {};
+      const current = pipeline.connections ?? [];
+      const filtered = current.filter((c) => !(c.from === from && c.to === to));
+      return {
+        pipelines: {
+          ...s.pipelines,
+          [pipelineId]: {
+            ...pipeline,
+            connections: filtered,
+          },
+        },
+        isDirty: true,
       };
     });
   },

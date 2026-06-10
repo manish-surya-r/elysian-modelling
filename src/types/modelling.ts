@@ -42,6 +42,10 @@ export type LayerType =
   | 'linear'       // nn.Linear — fully connected
   | 'conv1d'       // nn.Conv1d
   | 'conv2d'       // nn.Conv2d
+  | 'pool2d'       // nn.MaxPool2d or nn.AvgPool2d
+  | 'batchnorm2d'  // nn.BatchNorm2d
+  | 'dropout2d'    // nn.Dropout2d
+  | 'flatten'      // nn.Flatten
   | 'lstm'         // nn.LSTM
   | 'gru'          // nn.GRU
   | 'transformer'  // nn.TransformerEncoderLayer
@@ -112,10 +116,15 @@ export interface NeuralLayer {
   /** Inputs list for input role layers */
   inputs?: InputSpec[];
 
-  // Conv-specific
+  // Conv/Pool-specific
   kernelSize?: number;
   stride?: number;
   padding?: number;
+  poolType?: 'max' | 'avg'; // pool-specific
+
+  // Flatten-specific
+  startDim?: number;
+  endDim?: number;
 
   // LSTM / GRU specific
   hiddenSize?: number;
@@ -191,7 +200,7 @@ export interface FeatureEngineeringStep {
   gridX: number;
   gridY: number;
   isActive: boolean;
-  type: 'scaler' | 'encoder' | 'imputer' | 'selection' | 'split' | 'custom' | 'cleaning' | 'column_edit' | 'row_edit';
+  type: 'scaler' | 'encoder' | 'imputer' | 'selection' | 'split' | 'custom' | 'cleaning' | 'column_edit' | 'row_edit' | 'aggregation' | 'transformation' | 'separation';
   method: string;      // e.g. 'standard', 'minmax', 'onehot', 'label', 'mean', 'pca'
   columns: string;     // e.g. 'all', 'numerical', 'categorical' or specific
   params: Record<string, any>;
@@ -266,6 +275,7 @@ export interface ArchitecturePipeline {
 
   /** Connections between Feature Engineering cells */
   featureConnections?: { from: string; to: string }[];
+  connections?: { from: string; to: string }[];
 
   /** Grid dimension configuration for this pipeline's modelling canvas */
   gridSize?: { rows: number; cols: number };
@@ -453,6 +463,10 @@ export const LAYER_TYPE_OPTIONS: { value: LayerType; label: string; description:
   { value: 'linear',      label: 'Linear',      description: 'nn.Linear — fully connected' },
   { value: 'conv1d',      label: 'Conv1D',       description: 'nn.Conv1d — 1D convolution' },
   { value: 'conv2d',      label: 'Conv2D',       description: 'nn.Conv2d — 2D convolution' },
+  { value: 'pool2d',      label: 'Pool2D',       description: 'nn.MaxPool2d or nn.AvgPool2d — 2D pooling' },
+  { value: 'batchnorm2d', label: 'BatchNorm2D',  description: 'nn.BatchNorm2d — 2D batch normalization' },
+  { value: 'dropout2d',   label: 'Dropout2D',    description: 'nn.Dropout2d — 2D dropout' },
+  { value: 'flatten',     label: 'Flatten',      description: 'nn.Flatten — Flattens tensor dimensions' },
   { value: 'lstm',        label: 'LSTM',         description: 'nn.LSTM — long short-term memory' },
   { value: 'gru',         label: 'GRU',          description: 'nn.GRU — gated recurrent unit' },
   { value: 'transformer', label: 'Transformer',  description: 'nn.TransformerEncoderLayer' },

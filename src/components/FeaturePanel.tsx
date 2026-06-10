@@ -1,21 +1,46 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Elysian Modelling — Stage 2: Feature Engineering Components
+// Elysian Modelling — Stage 2: Feature Engineering (Lane-Based Sub-Pipelines)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useState } from 'react';
 import { useCanvasStore } from '@/store/canvasStore';
 import { selectThemeColors } from '@/store/canvasStore';
 import { FeatureEngineeringStep } from '@/types/modelling';
-import { Sparkles, Trash2, X, Plus } from 'lucide-react';
+import { Sparkles, Trash2, Settings, Plus, X, ArrowDown } from 'lucide-react';
 
-const TRANSFORM_TYPES = [
-  { value: 'cleaning', label: 'Data Cleaning', methods: ['Impute Nulls', 'Drop Null Rows', 'Remove Duplicates'] },
-  { value: 'scaler', label: 'Scaling', methods: ['StandardScaler', 'MinMaxScaler', 'RobustScaler', 'Normalizer'] },
-  { value: 'column_edit', label: 'Column Edits', methods: ['Add Column (formula)', 'Rename Column', 'Delete Column', 'Change Column Type'] },
-  { value: 'row_edit', label: 'Row Edits', methods: ['Filter Rows', 'Conditional Deletion'] },
-  { value: 'encoder', label: 'Encoder', methods: ['OneHotEncoder', 'OrdinalEncoder', 'LabelEncoder'] },
-  { value: 'selection', label: 'Feature Selector', methods: ['PCA', 'SelectKBest', 'VarianceThreshold'] },
-  { value: 'split', label: 'Split Data', methods: ['ColumnSplitter', 'DataTypeSplitter'] },
+const LANES = [
+  {
+    index: 0,
+    title: 'Data Aggregation',
+    color: '#10b981', // Emerald
+    bgColor: 'rgba(16, 185, 129, 0.1)',
+    type: 'aggregation',
+    methods: ['GroupBy', 'Pivot', 'Rolling Windows', 'Merging']
+  },
+  {
+    index: 1,
+    title: 'Data Cleaning',
+    color: '#f97316', // Orange
+    bgColor: 'rgba(249, 115, 22, 0.1)',
+    type: 'cleaning',
+    methods: ['Impute Nulls', 'Drop Null Rows', 'Remove Outliers', 'De-duplicate']
+  },
+  {
+    index: 2,
+    title: 'Data Transformation',
+    color: '#a855f7', // Purple
+    bgColor: 'rgba(168, 85, 247, 0.1)',
+    type: 'transformation',
+    methods: ['StandardScaler', 'MinMaxScaler', 'RobustScaler', 'OneHotEncoder', 'OrdinalEncoder', 'LabelEncoder', 'LogTransform', 'PolynomialFeatures']
+  },
+  {
+    index: 3,
+    title: 'Data Separation',
+    color: '#06b6d4', // Cyan
+    bgColor: 'rgba(6, 182, 212, 0.1)',
+    type: 'separation',
+    methods: ['ColumnSplitter', 'DataTypeSplitter', 'PCA', 'SelectKBest', 'VarianceThreshold']
+  }
 ];
 
 export function FeaturePanel() {
@@ -23,41 +48,54 @@ export function FeaturePanel() {
   const activePipeline = useCanvasStore((s) => s.activePipelineId ? s.pipelines[s.activePipelineId] : null);
   const updateFeatureStep = useCanvasStore((s) => s.updateFeatureStep);
   const deleteFeatureStep = useCanvasStore((s) => s.deleteFeatureStep);
-  const updateFeatureConnections = useCanvasStore((s) => s.updatePipelineFeatureConnections);
   const theme = useCanvasStore((s) => s.canvasSettings.theme);
-  const themeColors = selectThemeColors(theme);
+  const colors = selectThemeColors(theme);
+  const isDark = !(theme === 'light' || theme === 'light_dark_cells');
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editStep, setEditStep] = useState<Partial<FeatureEngineeringStep> | null>(null);
-  
-  // Connection state
-  const [connectingPort, setConnectingPort] = useState<{ cellId: string; port: string } | null>(null);
 
   if (!activePipeline) {
     return (
-      <div className="w-72 shrink-0 h-full flex flex-col items-center justify-center p-4" style={{ background: '#12121a', borderRight: '1px solid #1a1a28' }}>
-        <span className="text-xs font-mono text-[#4a4a6a]">Select a pipeline first</span>
+      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center" style={{ background: colors.bg }}>
+        <span className="text-sm font-mono text-gray-500">Select or create a pipeline first</span>
       </div>
     );
   }
 
   const steps = activePipeline.featureSteps || {};
-  const connections = activePipeline.featureConnections ?? [];
 
-  const handleOpenEditor = (x: number, y: number) => {
-    const stepId = `${x},${y}`;
-    const existing = steps[stepId] || {
+  const handleOpenAddStep = (laneIndex: number) => {
+    const lane = LANES.find(l => l.index === laneIndex)!;
+    const laneSteps = Object.values(steps).filter(s => s.gridX === laneIndex && s.isActive);
+    const nextY = laneSteps.length > 0 ? Math.max(...laneSteps.map(s => s.gridY)) + 1 : 0;
+    const stepId = `${laneIndex},${nextY}`;
+
+    const newStep: FeatureEngineeringStep = {
       id: stepId,
-      gridX: x,
-      gridY: y,
+      gridX: laneIndex,
+      gridY: nextY,
       isActive: true,
-      type: 'cleaning',
-      method: 'Impute Nulls',
+      type: lane.type as any,
+      method: lane.methods[0],
       columns: 'all',
-      params: { strategy: 'mean', formula: '', filterCondition: '', tuningEnabled: false, searchSpace: '' },
+      params: {
+        strategy: 'mean',
+        formula: '',
+        filterCondition: '',
+        tuningEnabled: false,
+        searchSpace: '',
+        n_components: 5
+      }
     };
+
     setEditingId(stepId);
-    setEditStep({ ...existing });
+    setEditStep(newStep);
+  };
+
+  const handleOpenEditStep = (step: FeatureEngineeringStep) => {
+    setEditingId(step.id);
+    setEditStep({ ...step });
   };
 
   const handleSave = () => {
@@ -71,470 +109,285 @@ export function FeaturePanel() {
     }
   };
 
-  const handlePortClick = (cellId: string, port: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!connectingPort) {
-      setConnectingPort({ cellId, port });
-    } else {
-      if (connectingPort.cellId !== cellId) {
-        const newConnection = {
-          from: `${connectingPort.cellId}-${connectingPort.port}`,
-          to: `${cellId}-${port}`
-        };
-        // Prevent duplicates
-        if (!connections.some(c => c.from === newConnection.from && c.to === newConnection.to)) {
-          if (activePipelineId) {
-            updateFeatureConnections(activePipelineId, [...connections, newConnection]);
-          }
-        }
-      }
-      setConnectingPort(null);
-    }
-  };
-
-  const deleteConnection = (idx: number) => {
+  const handleRemove = (stepId: string) => {
     if (activePipelineId) {
-      const nextConns = [...connections];
-      nextConns.splice(idx, 1);
-      updateFeatureConnections(activePipelineId, nextConns);
+      deleteFeatureStep(activePipelineId, stepId);
+      if (editingId === stepId) {
+        setEditingId(null);
+        setEditStep(null);
+      }
     }
-  };
-
-  // ── Grid Math for Connections ────────────────────────────────────────────────
-  const colWidth = 32;
-  const colGap = 10;
-  const colStep = colWidth + colGap;
-  const padding = 12;
-
-  const getPortCoords = (cellId: string, port: string) => {
-    const [xs, ys] = cellId.split(',');
-    const x = parseInt(xs, 10);
-    const y = parseInt(ys, 10);
-    const cx = padding + x * colStep + colWidth / 2;
-    const cy = padding + y * colStep + colWidth / 2;
-    if (port === 'top') return { x: cx, y: cy - colWidth / 2 };
-    if (port === 'bottom') return { x: cx, y: cy + colWidth / 2 };
-    if (port === 'left') return { x: cx - colWidth / 2, y: cy };
-    return { x: cx + colWidth / 2, y: cy };
   };
 
   return (
     <div
-      className="w-full h-full flex flex-col overflow-hidden"
-      style={{ background: '#12121a', borderRight: '1px solid #1a1a28' }}
+      className="w-full h-full flex flex-col overflow-hidden transition-all duration-300"
+      style={{
+        background: isDark ? '#111119' : '#f8f9fc',
+        borderRight: `1px solid ${isDark ? '#222233' : '#e2e8f0'}`
+      }}
     >
-      {/* Stage Header */}
-      <div className="px-4 py-3 border-b border-[#1a1a28] flex items-center gap-2">
-        <Sparkles size={13} color="#ce93d8" />
-        <span className="text-xs font-mono font-semibold" style={{ color: '#e2e2f0' }}>
-          Stage 2: Feature Engineering
-        </span>
-        <span className="ml-auto text-[9px] font-mono px-1.5 rounded bg-[#ce93d822] text-[#ce93d8] border border-[#ce93d833]">
-          {Object.values(steps).filter(s => s.isActive).length} comps
+      {/* Header */}
+      <div className="px-6 py-4 border-b flex items-center justify-between" style={{ borderColor: isDark ? '#222233' : '#e2e8f0' }}>
+        <div className="flex items-center gap-2.5">
+          <Sparkles size={16} color="#a855f7" className="animate-pulse" />
+          <h2 className="text-sm font-bold tracking-wide uppercase font-mono" style={{ color: isDark ? '#ffffff' : '#1f2937' }}>
+            Feature Engineering Pipelines
+          </h2>
+        </div>
+        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full" style={{ background: isDark ? 'rgba(168, 85, 247, 0.15)' : '#f3e8ff', color: '#a855f7' }}>
+          {Object.values(steps).filter(s => s.isActive).length} Transform Steps
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-4" style={{ scrollbarWidth: 'thin' }}>
-        
-        {/* Component Grid */}
-        <div>
-          <div className="flex justify-between items-center mb-1.5">
-            <span className="text-[9px] font-mono uppercase tracking-widest text-[#8888aa]">Component grid (6x6)</span>
-            {connectingPort && (
-              <span className="text-[8px] font-mono text-[#ce93d8] animate-pulse">
-                Click target port to connect...
-              </span>
-            )}
-          </div>
+      {/* Lanes Layout Container */}
+      <div className="flex-1 overflow-x-auto overflow-y-hidden p-6 flex gap-6" style={{ scrollbarWidth: 'thin' }}>
+        {LANES.map((lane) => {
+          const laneSteps = Object.values(steps)
+            .filter((s) => s.gridX === lane.index && s.isActive)
+            .sort((a, b) => a.gridY - b.gridY);
 
-          <div className="relative bg-[#0a0a1a] p-[12px] rounded-xl border border-[#1a1a28] w-[266px] h-[266px] mx-auto select-none">
-            {/* SVG Connection Lines Overlay */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 10 }}>
-              <defs>
-                <marker
-                  id="arrow"
-                  viewBox="0 0 10 10"
-                  refX="6"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 2 L 8 5 L 0 8 z" fill="#ce93d8" />
-                </marker>
-              </defs>
-              {connections.map((conn, idx) => {
-                const [fromCell, fromPort] = conn.from.split('-');
-                const [toCell, toPort] = conn.to.split('-');
-                const start = getPortCoords(fromCell, fromPort);
-                const end = getPortCoords(toCell, toPort);
-                
-                const dx = end.x - start.x;
-                const dy = end.y - start.y;
-                const cx1 = start.x + dx * 0.25;
-                const cy1 = start.y + dy * 0.1;
-                const cx2 = start.x + dx * 0.75;
-                const cy2 = start.y + dy * 0.9;
-
-                // Cubic Bezier Midpoint
-                const midX = 0.125 * start.x + 0.375 * cx1 + 0.375 * cx2 + 0.125 * end.x;
-                const midY = 0.125 * start.y + 0.375 * cy1 + 0.375 * cy2 + 0.125 * end.y;
-
-                return (
-                  <g key={idx} className="group/conn pointer-events-auto">
-                    <path
-                      d={`M ${start.x} ${start.y} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${end.x} ${end.y}`}
-                      fill="none"
-                      stroke="#ce93d8"
-                      strokeWidth="1.5"
-                      markerEnd="url(#arrow)"
-                      opacity="0.75"
-                      className="group-hover/conn:stroke-red-400 group-hover/conn:stroke-2 transition-all cursor-pointer"
-                    />
-                    <foreignObject
-                      x={midX - 7}
-                      y={midY - 7}
-                      width={14}
-                      height={14}
-                      className="opacity-0 group-hover/conn:opacity-100 transition-opacity z-40"
-                    >
-                      <button
-                        onClick={() => deleteConnection(idx)}
-                        className="w-3.5 h-3.5 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center text-[8px] font-bold shadow-md leading-none border border-black/30"
-                        title="Delete connection"
-                      >
-                        ×
-                      </button>
-                    </foreignObject>
-                  </g>
-                );
-              })}
-            </svg>
-
-            {/* Grid Elements */}
-            <div className="grid grid-cols-6 gap-[10px] w-full h-full relative" style={{ zIndex: 20 }}>
-              {Array.from({ length: 6 }, (_, y) =>
-                Array.from({ length: 6 }, (_, x) => {
-                  const stepId = `${x},${y}`;
-                  const step = steps[stepId];
-                  const isActive = step && step.isActive;
-
-                  return (
-                    <div
-                      key={stepId}
-                      className="relative w-8 h-8 group"
-                    >
-                      <button
-                        onClick={() => handleOpenEditor(x, y)}
-                        title={isActive ? `Component: ${step.method}` : 'Click to configure Component'}
-                        className="w-full h-full rounded border flex items-center justify-center text-[7.5px] font-mono transition-all hover:scale-105 active:scale-95 text-center font-bold"
-                        style={{
-                          background: isActive ? '#ce93d822' : '#12121a',
-                          borderColor: editingId === stepId ? '#ce93d8' : isActive ? '#ce93d899' : '#2a2a3d',
-                          color: isActive ? '#ce93d8' : '#4a4a6a',
-                        }}
-                      >
-                        {isActive ? (
-                          step.type === 'cleaning' ? 'CL' :
-                          step.type === 'scaler' ? 'SC' :
-                          step.type === 'column_edit' ? 'CE' :
-                          step.type === 'row_edit' ? 'RE' :
-                          step.type === 'encoder' ? 'EN' :
-                          step.type === 'selection' ? 'SE' : 'SP'
-                        ) : <Plus size={8} />}
-                      </button>
-
-                      {/* Port Connections */}
-                      {isActive && (
-                        <>
-                          {['top', 'right', 'bottom', 'left'].map((port) => {
-                            const isConnectingSource = connectingPort?.cellId === stepId && connectingPort?.port === port;
-                            return (
-                              <button
-                                key={port}
-                                onClick={(e) => handlePortClick(stepId, port, e)}
-                                className="absolute w-1.5 h-1.5 rounded-full border bg-black border-[#ce93d8] hover:bg-[#ce93d8] group-hover:opacity-100 transition-all hover:scale-125 z-30 opacity-0"
-                                style={{
-                                  borderColor: '#ce93d8',
-                                  top: port === 'top' ? '-4px' : port === 'bottom' ? 'auto' : '12px',
-                                  bottom: port === 'bottom' ? '-4px' : 'auto',
-                                  left: port === 'left' ? '-4px' : port === 'right' ? 'auto' : '12px',
-                                  right: port === 'right' ? '-4px' : 'auto',
-                                  boxShadow: isConnectingSource ? '0 0 6px #ce93d8' : 'none',
-                                  opacity: isConnectingSource ? 1 : undefined,
-                                }}
-                              />
-                            );
-                          })}
-                        </>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Workflow Connections List */}
-        {connections.length > 0 && (
-          <div className="space-y-1.5">
-            <span className="block text-[9px] font-mono uppercase tracking-widest text-[#8888aa]">Workflow Connections</span>
-            <div className="space-y-1 max-h-[100px] overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
-              {connections.map((c, idx) => (
-                <div key={idx} className="flex items-center justify-between p-1.5 rounded bg-[#1a1a28] border border-[#2a2a3d] text-[9px] font-mono text-white">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[#ce93d8]">{c.from}</span>
-                    <span>→</span>
-                    <span className="text-[#ce93d8]">{c.to}</span>
-                  </div>
-                  <button onClick={() => deleteConnection(idx)} className="text-[#ff6584] hover:bg-white/5 p-0.5 rounded">
-                    ×
-                  </button>
+          return (
+            <div
+              key={lane.index}
+              className="w-44 flex-shrink-0 flex flex-col h-full rounded-2xl border p-3.5 space-y-4"
+              style={{
+                background: isDark ? '#0a0a0f' : '#ffffff',
+                borderColor: isDark ? '#222233' : '#e2e8f0',
+                boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)'
+              }}
+            >
+              {/* Lane Header */}
+              <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: isDark ? 'rgba(255,255,255,0.05)' : '#f3f4f6' }}>
+                <div className="flex items-center gap-2">
+                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: lane.color }} />
+                  <span className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: isDark ? '#e5e7eb' : '#374151' }}>
+                    {lane.title.split(' ')[1]}
+                  </span>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div style={{ borderTop: '1px solid #1a1a28' }} />
-
-        {/* Active Components List */}
-        <div className="space-y-2">
-          <span className="block text-[9px] font-mono uppercase tracking-widest text-[#8888aa]">Active components</span>
-          <div className="space-y-1.5">
-            {Object.values(steps).filter((s) => s.isActive).length === 0 ? (
-              <div className="p-3 text-center border border-dashed border-[#2a2a3d] rounded-lg text-[9px] font-mono text-[#4a4a6a]">
-                No components added. Configure grid cells above.
+                <span className="text-[10px] font-mono font-semibold opacity-60">
+                  {laneSteps.length}
+                </span>
               </div>
-            ) : (
-              Object.values(steps)
-                .filter((s) => s.isActive)
-                .sort((a, b) => (a.gridY * 6 + a.gridX) - (b.gridY * 6 + b.gridX))
-                .map((step) => (
-                  <div
-                    key={step.id}
-                    onClick={() => handleOpenEditor(step.gridX, step.gridY)}
-                    className="flex items-center justify-between p-2 rounded-lg bg-[#1a1a28] border border-[#2a2a3d] hover:border-[#ce93d855] transition-all cursor-pointer group"
-                  >
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[8px] font-mono px-1 rounded uppercase bg-[#ce93d822] text-[#ce93d8]">
-                          {step.type}
-                        </span>
-                        <span className="text-[10px] font-mono font-semibold text-[#e2e2f0]">
+
+              {/* Lane Steps Stack */}
+              <div className="flex-1 overflow-y-auto space-y-3 pr-1" style={{ scrollbarWidth: 'thin' }}>
+                {laneSteps.map((step, idx) => (
+                  <div key={step.id}>
+                    {idx > 0 && (
+                      <div className="flex justify-center my-1.5 text-gray-500 opacity-40">
+                        <ArrowDown size={12} />
+                      </div>
+                    )}
+                    <div
+                      className="group relative rounded-xl border p-3 transition-all hover:scale-[1.02] cursor-pointer"
+                      style={{
+                        background: isDark ? '#14141e' : '#f9fafb',
+                        borderColor: editingId === step.id ? lane.color : isDark ? '#2e2e42' : '#e5e7eb',
+                      }}
+                      onClick={() => handleOpenEditStep(step)}
+                    >
+                      <div className="flex justify-between items-start gap-1">
+                        <span className="text-[11px] font-bold truncate max-w-[95px]" style={{ color: isDark ? '#f3f4f6' : '#1f2937' }}>
                           {step.method}
                         </span>
+                        <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenEditStep(step);
+                            }}
+                            className="p-0.5 rounded hover:bg-gray-700/20 text-gray-400 hover:text-white"
+                          >
+                            <Settings size={10} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemove(step.id);
+                            }}
+                            className="p-0.5 rounded hover:bg-red-500/10 text-gray-400 hover:text-red-400"
+                          >
+                            <Trash2 size={10} />
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-[8px] font-mono text-[#8888aa] mt-0.5">
-                        Cols: {step.columns} · Params: {JSON.stringify(step.params || {})}
+
+                      <div className="text-[9px] opacity-70 mt-1 font-mono">
+                        <span className="text-gray-400">Cols:</span> {step.columns}
                       </div>
+
+                      {/* Params summary */}
+                      {Object.keys(step.params || {}).length > 0 && (
+                        <div className="text-[8px] font-mono text-gray-500 mt-1.5 pt-1 border-t border-dashed border-gray-700/30 truncate">
+                          {JSON.stringify(step.params)}
+                        </div>
+                      )}
                     </div>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (activePipelineId) deleteFeatureStep(activePipelineId, step.id);
-                      }}
-                      className="p-1 rounded text-[#8888aa] hover:text-[#ff6584] hover:bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <Trash2 size={11} />
-                    </button>
                   </div>
-                ))
-            )}
-          </div>
-        </div>
+                ))}
+
+                {/* Empty State */}
+                {laneSteps.length === 0 && (
+                  <div className="h-32 border border-dashed rounded-xl flex items-center justify-center p-3 text-center text-[10px] font-mono text-gray-500" style={{ borderColor: isDark ? '#2e2e42' : '#e5e7eb' }}>
+                    No steps added
+                  </div>
+                )}
+              </div>
+
+              {/* Add Step Button */}
+              <button
+                onClick={() => handleOpenAddStep(lane.index)}
+                className="w-full py-2 rounded-xl border border-dashed flex items-center justify-center gap-1.5 text-xs font-semibold transition-all hover:scale-[1.02] active:scale-[0.98]"
+                style={{
+                  borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)',
+                  background: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.01)',
+                  color: lane.color
+                }}
+              >
+                <Plus size={12} />
+                Add Step
+              </button>
+            </div>
+          );
+        })}
       </div>
 
-      {/* Popover Editor Panel */}
+      {/* Slide-Up Parameter Editor */}
       {editingId && editStep && (
-        <div className="px-4 py-3 border-t border-[#1a1a28] bg-[#0d0d14] space-y-3 shrink-0">
+        <div className="px-6 py-4 border-t bg-[#0d0d14] space-y-4 shrink-0 z-10 relative" style={{ borderColor: isDark ? '#222233' : '#e2e8f0' }}>
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono font-bold text-[#ce93d8]">
-              Configure Component ({editStep.gridX}, {editStep.gridY})
-            </span>
+            <div className="flex items-center gap-2">
+              <Settings size={14} className="text-[#a855f7]" />
+              <span className="text-xs font-mono font-bold text-white">
+                Configure Pipeline Step ({editStep.gridX}, {editStep.gridY})
+              </span>
+            </div>
             <button
               onClick={() => {
                 setEditingId(null);
                 setEditStep(null);
               }}
-              className="p-0.5 rounded hover:bg-white/10"
+              className="p-1 rounded hover:bg-white/10"
             >
-              <X size={12} color="#8888aa" />
+              <X size={14} color="#8888aa" />
             </button>
           </div>
 
-          <div className="space-y-2 text-[10px] font-mono">
-            {/* Component type */}
-            <div>
-              <span className="block text-[8px] text-gray-500 mb-1">Component category</span>
-              <select
-                value={editStep.type}
-                onChange={(e) => {
-                  const type = e.target.value as any;
-                  const methods = TRANSFORM_TYPES.find(t => t.value === type)?.methods || [];
-                  setEditStep((prev: any) => ({ ...prev, type, method: methods[0] ?? '' }));
-                }}
-                className="w-full bg-[#0a0a1a] border border-[#2a2a3d] rounded p-1 text-white outline-none"
-              >
-                {TRANSFORM_TYPES.map(t => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
-            </div>
-
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
             {/* Algorithm / Method */}
             <div>
-              <span className="block text-[8px] text-gray-500 mb-1">Method</span>
+              <span className="block text-[10px] text-gray-400 mb-1">Method Type</span>
               <select
                 value={editStep.method}
                 onChange={(e) => setEditStep((prev: any) => ({ ...prev, method: e.target.value }))}
-                className="w-full bg-[#0a0a1a] border border-[#2a2a3d] rounded p-1 text-white outline-none"
+                className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#a855f7]"
               >
-                {(TRANSFORM_TYPES.find(t => t.value === editStep.type)?.methods || []).map(m => (
+                {(LANES.find(l => l.index === editStep.gridX)?.methods || []).map(m => (
                   <option key={m} value={m}>{m}</option>
                 ))}
               </select>
             </div>
 
-            {/* Columns Target definition */}
+            {/* Target Columns */}
             <div>
-              <div className="flex justify-between items-center mb-1">
-                <span className="text-[8px] text-gray-500">Target Column(s)</span>
-                <span className="text-[7px] text-[#8888aa]">all / custom list</span>
-              </div>
+              <span className="block text-[10px] text-gray-400 mb-1">Target Column(s)</span>
               <input
                 type="text"
-                placeholder="e.g. all, numerical, or col1,col2"
+                placeholder="e.g. all, numerical, categorical, or col1,col2"
                 value={editStep.columns}
                 onChange={(e) => setEditStep((prev: any) => ({ ...prev, columns: e.target.value }))}
-                className="w-full bg-[#0a0a1a] border border-[#2a2a3d] rounded p-1 px-1.5 text-white outline-none"
+                className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#a855f7]"
               />
             </div>
 
-            {/* Imputer specific parameter */}
-            {editStep.method === 'Impute Nulls' && (
-              <div>
-                <span className="block text-[8px] text-gray-500 mb-1">Imputation Strategy</span>
-                <select
-                  value={editStep.params?.strategy ?? 'mean'}
-                  onChange={(e) => setEditStep((prev: any) => ({
-                    ...prev,
-                    params: { ...prev?.params, strategy: e.target.value }
-                  }))}
-                  className="w-full bg-[#0a0a1a] border border-[#2a2a3d] rounded p-1 text-white outline-none"
-                >
-                  <option value="mean">mean</option>
-                  <option value="median">median</option>
-                  <option value="most_frequent">most frequent</option>
-                  <option value="constant">constant (zero)</option>
-                </select>
-              </div>
-            )}
-
-            {/* Add Column (formula) specific parameter */}
-            {editStep.method === 'Add Column (formula)' && (
-              <div>
-                <span className="block text-[8px] text-gray-500 mb-1">Formula Equation</span>
-                <input
-                  type="text"
-                  placeholder="e.g. col1 * 2 + col2"
-                  value={editStep.params?.formula ?? ''}
-                  onChange={(e) => setEditStep((prev: any) => ({
-                    ...prev,
-                    params: { ...prev?.params, formula: e.target.value }
-                  }))}
-                  className="w-full bg-[#0a0a1a] border border-[#2a2a3d] rounded p-1 px-1.5 text-white outline-none"
-                />
-              </div>
-            )}
-
-            {/* Row filter condition */}
-            {editStep.method === 'Filter Rows' && (
-              <div>
-                <span className="block text-[8px] text-gray-500 mb-1">Filter Condition</span>
-                <input
-                  type="text"
-                  placeholder="e.g. col1 > 100"
-                  value={editStep.params?.filterCondition ?? ''}
-                  onChange={(e) => setEditStep((prev: any) => ({
-                    ...prev,
-                    params: { ...prev?.params, filterCondition: e.target.value }
-                  }))}
-                  className="w-full bg-[#0a0a1a] border border-[#2a2a3d] rounded p-1 px-1.5 text-white outline-none"
-                />
-              </div>
-            )}
-
-            {/* Feature Selector (PCA) parameter */}
-            {editStep.method === 'PCA' && (
-              <div>
-                <span className="block text-[8px] text-gray-500 mb-1">n_components</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={editStep.params?.n_components ?? 10}
-                  onChange={(e) => setEditStep((prev: any) => ({
-                    ...prev,
-                    params: { ...prev?.params, n_components: parseInt(e.target.value, 10) }
-                  }))}
-                  className="w-full bg-[#0a0a1a] border border-[#2a2a3d] rounded p-1 px-1.5 text-white outline-none"
-                />
-              </div>
-            )}
-
-            {/* Tuning Search Space option */}
-            <div className="pt-1.5">
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={!!editStep.params?.tuningEnabled}
-                  onChange={(e) => setEditStep((prev: any) => ({
-                    ...prev,
-                    params: { ...prev?.params, tuningEnabled: e.target.checked }
-                  }))}
-                  className="rounded bg-[#0a0a1a] border-[#2a2a3d] text-[#ce93d8] focus:ring-0 w-3 h-3"
-                />
-                <span className="text-[9px] font-semibold text-gray-400">Search Space Tuning</span>
-              </label>
-              
-              {editStep.params?.tuningEnabled && (
-                <div className="mt-1.5">
-                  <span className="block text-[7px] text-gray-500 mb-1">Search Space values</span>
-                  <input
-                    type="text"
-                    placeholder="e.g. [5, 10, 20] or ['mean', 'median']"
-                    value={editStep.params?.searchSpace ?? ''}
+            {/* Parameter settings based on method */}
+            <div>
+              {editStep.method === 'Impute Nulls' && (
+                <>
+                  <span className="block text-[10px] text-gray-400 mb-1">Imputation Strategy</span>
+                  <select
+                    value={editStep.params?.strategy ?? 'mean'}
                     onChange={(e) => setEditStep((prev: any) => ({
                       ...prev,
-                      params: { ...prev?.params, searchSpace: e.target.value }
+                      params: { ...prev?.params, strategy: e.target.value }
                     }))}
-                    className="w-full bg-[#0a0a1a] border border-[#2a2a3d] rounded p-1 px-1.5 text-white outline-none text-[9px]"
+                    className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#a855f7]"
+                  >
+                    <option value="mean">mean</option>
+                    <option value="median">median</option>
+                    <option value="most_frequent">most frequent</option>
+                    <option value="constant">constant (zero)</option>
+                  </select>
+                </>
+              )}
+
+              {editStep.method === 'PCA' && (
+                <>
+                  <span className="block text-[10px] text-gray-400 mb-1">n_components</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editStep.params?.n_components ?? 5}
+                    onChange={(e) => setEditStep((prev: any) => ({
+                      ...prev,
+                      params: { ...prev?.params, n_components: parseInt(e.target.value, 10) }
+                    }))}
+                    className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#a855f7]"
                   />
-                </div>
+                </>
+              )}
+
+              {editStep.method === 'Filter Rows' && (
+                <>
+                  <span className="block text-[10px] text-gray-400 mb-1">Filter Condition</span>
+                  <input
+                    type="text"
+                    placeholder="e.g. age > 25"
+                    value={editStep.params?.filterCondition ?? ''}
+                    onChange={(e) => setEditStep((prev: any) => ({
+                      ...prev,
+                      params: { ...prev?.params, filterCondition: e.target.value }
+                    }))}
+                    className="w-full bg-[#07070a] border border-[#2a2a3d] rounded-lg p-2 text-white outline-none focus:border-[#a855f7]"
+                  />
+                </>
+              )}
+
+              {/* Default fallback parameters label */}
+              {editStep.method !== 'Impute Nulls' && editStep.method !== 'PCA' && editStep.method !== 'Filter Rows' && (
+                <>
+                  <span className="block text-[10px] text-gray-400 mb-1">Search Space Tuning</span>
+                  <label className="flex items-center gap-2 cursor-pointer mt-2.5">
+                    <input
+                      type="checkbox"
+                      checked={!!editStep.params?.tuningEnabled}
+                      onChange={(e) => setEditStep((prev: any) => ({
+                        ...prev,
+                        params: { ...prev?.params, tuningEnabled: e.target.checked }
+                      }))}
+                      className="rounded bg-[#07070a] border-[#2a2a3d] text-[#a855f7] focus:ring-0 w-4 h-4"
+                    />
+                    <span className="text-xs text-gray-300">Enable hyperparameter sweep</span>
+                  </label>
+                </>
               )}
             </div>
           </div>
 
-          {/* Controls */}
-          <div className="flex gap-2 pt-1">
+          {/* Action Buttons */}
+          <div className="flex gap-4 justify-end pt-1">
             <button
-              onClick={() => {
-                if (activePipelineId && editingId) {
-                  deleteFeatureStep(activePipelineId, editingId);
-                  setEditingId(null);
-                  setEditStep(null);
-                }
-              }}
-              className="flex-1 py-1 rounded bg-[#ff6584]/10 border border-[#ff6584]/20 text-[#ff6584] text-[10px] font-mono font-bold transition-all hover:bg-[#ff6584]/20"
+              onClick={() => handleRemove(editingId)}
+              className="px-5 py-2 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 text-xs font-bold transition-all"
             >
-              Reset
+              Delete Step
             </button>
             <button
               onClick={handleSave}
-              className="flex-1 py-1 rounded bg-[#ce93d8] text-[#12121a] text-[10px] font-mono font-bold transition-all hover:bg-[#d8a4e2]"
+              className="px-6 py-2 rounded-xl bg-purple-500 hover:bg-purple-600 text-white text-xs font-bold transition-all shadow-lg shadow-purple-500/20"
             >
-              Apply Step
+              Apply Transformations
             </button>
           </div>
         </div>
